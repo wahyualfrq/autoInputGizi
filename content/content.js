@@ -9,9 +9,9 @@
   if (window.__giziContent) return;
   window.__giziContent = true;
 
-  const VERSION = '0.3.2';
+  const VERSION = '0.4.0';
   const DEFAULTS = {
-    desa: '', posy: '', mode: 'auto', delay: 1500, isiRT: true,
+    desa: '1671070003', posy: '', mode: 'auto', delay: 1500, isiRT: true,
     isiDefault: true, usiaHamil: '34', bb: '3.0', pb: '50', lk: '33',
     isiXxx: true, xxx: 'xxxxxxxxx', anakKe: '',
     noKK: '0000000000000000', nikOrtu: '0000000000000000', hpOrtu: '0000000000',
@@ -84,13 +84,40 @@
     const up = (s) => String(s || '').toUpperCase();
     const info = [];
 
-    // 1. Desa lalu Posyandu (dimuat via AJAX)
-    if (!st.desa) throw new Error('Desa/Kelurahan belum dipilih di panel');
-    await bridge('setSelect', '#kel_session_id', st.desa);
-    const opts = await bridge('waitOptions', '#POSY_session_id', 2, 10000);
-    if (st.posy) {
-      if (!opts.some((o) => o.value === st.posy)) throw new Error('Posyandu pilihan tidak ada di daftar desa ini');
-      await bridge('setSelect', '#POSY_session_id', st.posy);
+    // 1. Desa lalu Posyandu (dimuat via AJAX). Bawaan SAKO; bila posyandu tidak ada di sana coba SAKO BARU.
+    const SAKO = '1671070003', SAKO_BARU = '1671070007';
+    const desaList = [...new Set([st.desa || SAKO, SAKO, SAKO_BARU])];
+    const nrm = (t) => String(t || '').toLowerCase().replace(/posyandu/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
+    const findPosy = (opts, name) => {
+      const q = nrm(name);
+      if (!q || /^x+$/.test(q)) return null;
+      const list = opts.filter((o) => o.value).map((o) => ({ o, n: nrm(o.text) }));
+      return (list.find((x) => x.n === q)
+        || list.filter((x) => x.n.startsWith(q) || x.n.includes(q)).sort((a, b) => a.n.length - b.n.length)[0]
+        || list.filter((x) => x.n.length >= 3 && q.includes(x.n)).sort((a, b) => b.n.length - a.n.length)[0] || {}).o || null;
+    };
+    let posyDone = false;
+    for (let i = 0; i < desaList.length && !posyDone; i++) {
+      const d = desaList[i];
+      await bridge('setSelect', '#kel_session_id', d);
+      const opts = await bridge('waitOptions', '#POSY_session_id', 2, i === 0 ? 10000 : 6000);
+      if (st.posy) {
+        if (!opts.some((o) => o.value === st.posy)) throw new Error('Posyandu pilihan tidak ada di daftar desa ini');
+        await bridge('setSelect', '#POSY_session_id', st.posy);
+        posyDone = true; break;
+      }
+      const hit = findPosy(opts, row.posyandu);
+      if (hit) {
+        await bridge('setSelect', '#POSY_session_id', hit.value);
+        posyDone = true;
+        info.push('posyandu "' + hit.text + '" (' + (d === SAKO_BARU ? 'SAKO BARU' : 'SAKO') + ', dari ' + (row.posySumber || 'data') + ')');
+      }
+    }
+    if (!posyDone) {
+      // tidak ketemu di mana pun: kembali ke desa utama, posyandu dibiarkan belum dipilih
+      await bridge('setSelect', '#kel_session_id', desaList[0]);
+      await bridge('waitOptions', '#POSY_session_id', 2, 6000);
+      info.push('posyandu "' + (row.posyandu || 'xxxxx') + '" tidak ditemukan di SAKO maupun SAKO BARU → tidak dipilih');
     }
 
     // 2. Tgl lahir, lalu jenis kelamin (urutan penting: generateNIK memakai keduanya)
@@ -118,6 +145,7 @@
     if (F('nm_ortu')) setVal(F('nm_ortu'), up(row.ortu));
     if (F('ALAMAT')) setVal(F('ALAMAT'), up(row.alamat));
     if (st.isiRT && row.rt && F('RT')) setVal(F('RT'), String(row.rt));
+    if (F('RW')) setVal(F('RW'), String(row.rw || '000'));
 
     // Kolom wajib yang tidak ada di file: nilai default yang sudah disiapkan di tahap clean (row.extra),
     // atau pengaturan panel bila baris belum punya.

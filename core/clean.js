@@ -16,19 +16,57 @@
   // Pola header kolom (setelah huruf kecil + rapikan spasi).
   const HEADERS = [
     ['ortu', /(orang\s*tua|ortu)/],
+    ['ibuNama', /^nama\s*(ibu|bunda|mama|istri)/],
+    ['rtrw', /^rt\s*\/\s*rw$/],
+    ['rt', /^rt\.?$/],
+    ['rw', /^rw\.?$/],
     ['ket', /^keterangan$/],
     ['tl', /^(tgl|tanggal)\.?\s*lahir$/],
     ['jk', /^(l\s*\/\s*p|jk|jenis\s*kelamin)$/],
     ['nik', /^nik(\s*balita)?$/],
     ['alamat', /^alamat/],
-    ['nama', /^nama(\s*(balita|anak))?$/],
+    ['posy', /^(nama\s*)?posyandu$/],
+    ['nama', /^nama(\s*(balita|anak|bayi|baduta|ananda))?$/],
     ['no', /^no\.?$/],
+    ['bulanUkur', /^bulan(\s*(ukur|pengukuran))?$/],
   ];
+
+  const BULAN = { jan: 1, feb: 2, mar: 3, apr: 4, mei: 5, jun: 6, jul: 7, agu: 8, sep: 9, okt: 10, nov: 11, des: 12 };
+  const BULAN_NAMA = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+
+  /** Header kolom hasil ukur ("BB Agu (kg)", "TB Sep", "LiLA", ...) → { field: bb|tb|lila|lk|abaikan, month: 1-12|null } */
+  function parseUkurHeader(text) {
+    const t = norm(text).toLowerCase();
+    if (!t || /lahir|z-?score|z|usia|umur/.test(t)) return null;
+    let field = null;
+    if (/^(status\s*gizi|(bb|tb|pb)\s*\/)/.test(t)) field = 'abaikan';
+    else if (/^(bb|berat)/.test(t)) field = 'bb';
+    else if (/^(tb|pb|tinggi|panjang)/.test(t)) field = 'tb';
+    else if (/^(lila|lingkar\s*lengan)/.test(t)) field = 'lila';
+    else if (/^(lk|lingkar\s*kepala)/.test(t)) field = 'lk';
+    if (!field) return null;
+    const m = t.match(/\b(jan|feb|mar|apr|mei|jun|jul|agu|sep|okt|nov|des)[a-z]*/);
+    return { field, month: m ? BULAN[m[1]] : null };
+  }
+  const toNum = (v) => {
+    if (v === null || v === undefined || v === '') return null;
+    const n = typeof v === 'number' ? v : parseFloat(String(v).replace(',', '.').replace(/[^0-9.\-]/g, ''));
+    return Number.isFinite(n) ? n : null;
+  };
+  function bulanDariTeks(v) {
+    if (v === null || v === undefined || v === '') return null;
+    if (typeof v === 'number') return v >= 1 && v <= 12 ? v : null;
+    const t = norm(v).toLowerCase();
+    if (/^\d{1,2}$/.test(t)) { const n = +t; return n >= 1 && n <= 12 ? n : null; }
+    const m = t.match(/(jan|feb|mar|apr|mei|jun|jul|agu|sep|okt|nov|des)/);
+    return m ? BULAN[m[1]] : null;
+  }
 
   function headerKey(text) {
     const t = norm(text).toLowerCase();
     if (!t) return null;
     for (const [key, re] of HEADERS) if (re.test(t)) return key;
+    if (parseUkurHeader(t)) return 'ukur';
     return null;
   }
 
@@ -114,9 +152,46 @@
   const asText = (v) => (v === null || v === undefined ? '' : typeof v === 'number' ? String(v) : norm(v));
   const isEmpty = (v) => v === null || v === undefined || (typeof v === 'string' && norm(v) === '');
 
+  const stripZero = (d) => String(d).replace(/^0+(?=\d)/, '');
+  /** RT/RW dari teks bebas: "RT 64", "RT. 05 RW. 02", "064/002". */
+  function parseRtRw(text) {
+    const t = String(text == null ? '' : text).toLowerCase();
+    const out = { rt: '', rw: '' };
+    let m = t.match(/\brt\.?\s*[:\-]?\s*0*(\d+)/); if (m) out.rt = m[1];
+    m = t.match(/\brw\.?\s*[:\-]?\s*(\d+)/); if (m) out.rw = m[1];
+    if (!out.rt && !out.rw) { m = t.match(/^\s*(\d+)\s*\/\s*(\d+)\s*$/); if (m) { out.rt = stripZero(m[1]); out.rw = m[2]; } }
+    return out;
+  }
   function rtFromSheetName(name) {
+    const p = parseRtRw(name);
+    if (p.rt) return p.rt;
     const m = String(name).match(/(\d+)/);
     return m ? m[1] : '';
+  }
+  /** Nama posyandu dari teks: "POSYANDU DELIMA RT 05" -> "DELIMA". */
+  function parsePosyName(text) {
+    const t = norm(text);
+    const m = t.match(/posyandu\s*[:\-]?\s*([A-Za-z0-9][A-Za-z0-9 .'\-]*?)(?=\s+(?:rt|rw)\b|\s*[,()]|\s*$)/i);
+    return m ? norm(m[1]).replace(/[.\-]+$/, '') : '';
+  }
+  /** Nama posyandu dari nama file: buang kata umum, tanggal, ekstensi. */
+  function posyFromFileName(fileName) {
+    const base = String(fileName || '').replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ');
+    const bulan = /\b(januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember|20\d\d)\b/gi;
+    const p = norm(parsePosyName(base).replace(bulan, ' '));
+    if (p) return p;
+    const rest = base.replace(/\(\d+\)/g, ' ')
+      .replace(/\b(data|daftar|balita|bersih|posyandu|kms|laporan|rekap|excel|salinan|copy|file|final|revisi|tester|rt|rw|sako|baru)\b/gi, ' ')
+      .split(/[\s\-]+/).filter((w) => w && !/^[\d.]+$/.test(w)).join(' ');
+    return norm(rest);
+  }
+  function rwFromSheetName(name) { return parseRtRw(name).rw; }
+  /** Jenis sheet dari namanya: 'balita' | 'ibu' | null */
+  function sheetKind(name) {
+    const n = String(name).toLowerCase();
+    if (/balita|bayi|baduta|anak/.test(n)) return 'balita';
+    if (/\bibu\b|bumil|hamil|menyusui|busui/.test(n)) return 'ibu';
+    return null;
   }
 
   /**
@@ -136,7 +211,14 @@
       const info = { name: g.name, count: 0, sawBalita: false, sawIbu: false, sawHeader: false, ringkasan: false, hasJk: null };
       let section = null;
       let cols = null;
-      let rt = g.rt || '';
+      let rt = g.rt || parseRtRw(g.name).rt;
+      let rw = g.rw || parseRtRw(g.name).rw;
+      let byTitle = false;
+      let ukurHeads = [];
+      let ukurCols = [];
+      let posyG = parsePosyName(g.name);
+      let posySrc = posyG ? 'nama sheet' : '';
+      const kindName = sheetKind(g.name);
       let prev = null;
 
       for (let r = 0; r < g.rows.length; r++) {
@@ -152,29 +234,40 @@
 
         // judul bagian
         if (filled.length <= 2 && /(data\s+balita|daftar\s+balita)/.test(first)) {
-          section = 'balita'; cols = null; prev = null; info.sawBalita = true;
-          if (g.rtFromTitles) { const m = first.match(/\brt\.?\s*0*(\d+)/); if (m) rt = m[1]; }
+          section = 'balita'; byTitle = true; cols = null; prev = null; info.sawBalita = true;
+          { const p = parseRtRw(first); if (p.rt && (g.rtFromTitles || !rt)) rt = p.rt; if (p.rw) rw = p.rw; }
           continue;
         }
         if (filled.length <= 2 && /(data|daftar)\s+ibu/.test(first)) {
-          section = 'ibu'; cols = null; prev = null; info.sawIbu = true;
-          if (g.rtFromTitles) { const m = first.match(/\brt\.?\s*0*(\d+)/); if (m) rt = m[1]; }
+          section = 'ibu'; byTitle = true; cols = null; prev = null; info.sawIbu = true;
+          { const p = parseRtRw(first); if (p.rt && (g.rtFromTitles || !rt)) rt = p.rt; if (p.rw) rw = p.rw; }
           continue;
         }
-        if (g.rtFromTitles && filled.length <= 2 && /\brt\.?\s*0*\d+/.test(first) && !cols) {
-          const m = first.match(/\brt\.?\s*0*(\d+)/); if (m) rt = m[1];
+        if (filled.length <= 2 && /\b(rt|rw)\.?\s*[:\-]?\s*\d+/.test(first) && !cols) {
+          const p = parseRtRw(first); if (p.rt && (g.rtFromTitles || !rt)) rt = p.rt; if (p.rw) rw = p.rw;
         }
+
+        if (filled.length <= 2 && /posyandu/.test(first) && !cols) { const pn = parsePosyName(asText(filled[0][0])); if (pn) { posyG = pn; posySrc = 'judul tabel'; } }
 
         // baris header
         const hits = [];
         for (const [v, c] of filled) { const k = typeof v === 'string' ? headerKey(v) : null; if (k) hits.push([k, c]); }
-        if (hits.length >= 3 && hits.some(([k]) => k === 'nama') && hits.some(([k]) => k === 'tl')) {
+        const hasNama = hits.some(([k]) => k === 'nama');
+        const hasIbuNama = hits.some(([k]) => k === 'ibuNama');
+        if (hits.length >= 3 && (hasNama || hasIbuNama) && hits.some(([k]) => k === 'tl')) {
           cols = {};
           for (const [k, c] of hits) if (cols[k] === undefined) cols[k] = c;
+          ukurHeads = filled.filter(([v]) => typeof v === 'string' && headerKey(v) === 'ukur').map(([v]) => norm(v));
+          ukurCols = filled.map(([v, c]) => ({ c, h: typeof v === 'string' ? parseUkurHeader(v) : null })).filter((x) => x.h && x.h.field !== 'abaikan').map((x) => ({ c: x.c, field: x.h.field, month: x.h.month }));
           info.sawHeader = true;
           prev = null;
-          // Tanpa judul "DATA BALITA ..." : anggap tabel balita, kecuali ada kolom Keterangan (tabel ibu).
-          if (section === null) section = cols.ket !== undefined ? 'ibu' : 'balita';
+          // Header hanya "Nama Ibu ..." (tanpa kolom nama balita) → ini tabel ibu, bukan balita.
+          if (!hasNama) { section = 'ibu'; info.sawIbu = true; continue; }
+          // "Nama Ibu" di tabel balita dipakai sebagai nama orang tua bila tidak ada kolom orang tua.
+          if (cols.ortu === undefined && cols.ibuNama !== undefined) cols.ortu = cols.ibuNama;
+          // Penentu jenis tabel: judul bagian > header > nama sheet > default balita.
+          if (!byTitle) section = cols.ket !== undefined ? 'ibu' : kindName === 'ibu' ? 'ibu' : 'balita';
+          if (section === 'ibu') { info.sawIbu = true; continue; }
           if (section === 'balita') { info.sawBalita = true; info.hasJk = info.hasJk === true || cols.jk !== undefined; }
           continue;
         }
@@ -204,8 +297,17 @@
 
         const anyData = ['tl', 'nik', 'alamat', 'ortu', 'jk'].some((k) => get(k) !== null);
         if (!nama && !anyData) continue;
+        let rowRt = rt, rowRw = rw;
+        { const vRt = get('rt'), vRw = get('rw'), vBoth = get('rtrw');
+          if (vBoth !== null) { const p = parseRtRw(asText(vBoth)); if (p.rt) rowRt = p.rt; if (p.rw) rowRw = p.rw; }
+          if (vRt !== null) { const t = asText(vRt); const p = parseRtRw(t); const d = (p.rt || t.replace(/\D/g, '')); if (d) rowRt = stripZero(d); if (p.rw) rowRw = p.rw; }
+          if (vRw !== null) { const t = asText(vRw); const p = parseRtRw(t); const d = (p.rw || t.replace(/\D/g, '')); if (d) rowRw = d; } }
+        const vPosy = asText(get('posy'));
         const rec = {
-          sheet: g.name, baris: String(r + 1), rt,
+          dropped: ukurHeads.length ? ukurHeads.slice() : null,
+          ukurRaw: ukurCols.map((u) => ({ field: u.field, month: u.month, val: cells[u.c] })).filter((u) => !isEmpty(u.val)),
+          posyandu: vPosy || posyG, posySumber: vPosy ? 'header kolom' : posySrc,
+          sheet: g.name, baris: String(r + 1), rt: rowRt, rw: rowRw,
           nama, jk: get('jk'), tl: get('tl'), nik: get('nik'),
           alamat: asText(get('alamat')), ortu: asText(get('ortu')),
           hasCols: { nik: cols.nik !== undefined, alamat: cols.alamat !== undefined, ortu: cols.ortu !== undefined, jk: cols.jk !== undefined },
@@ -232,7 +334,7 @@
   }
 
   function sheetToGrid(XLSX, name, ws) {
-    const grid = { name, rows: [], rt: rtFromSheetName(name), kind: 'xlsx' };
+    const grid = { name, rows: [], rt: rtFromSheetName(name), rw: rwFromSheetName(name), kind: 'xlsx' };
     if (!ws || !ws['!ref']) return grid;
     const rng = XLSX.utils.decode_range(ws['!ref']);
     for (let r = rng.s.r; r <= rng.e.r; r++) {
@@ -259,7 +361,7 @@
         'nama': 'nama', 'l/p': 'jk', 'tgl lahir': 'tl', 'nik': 'nik', 'alamat': 'alamat',
         'nama orang tua': 'ortu', 'sumber l/p': 'jkSumber',
         'anak ke': 'x_anakKe', 'usia kehamilan (minggu)': 'x_usiaHamil', 'bb lahir (kg)': 'x_bb', 'pb lahir (cm)': 'x_pb', 'lk lahir (cm)': 'x_lk',
-        'no kk': 'x_noKK', 'nik orang tua': 'x_nikOrtu', 'hp orang tua': 'x_hpOrtu', 'rt': 'rt', 'sheet asal': 'sheet', 'baris asal': 'baris',
+        'no kk': 'x_noKK', 'nik orang tua': 'x_nikOrtu', 'hp orang tua': 'x_hpOrtu', 'rt': 'rt', 'rw': 'rw', 'posyandu': 'posyandu', 'sumber posyandu': 'posySumber', 'sheet asal': 'sheet', 'baris asal': 'baris',
       };
       for (let c = rng.s.c; c <= rng.e.c; c++) {
         const h = norm(cellValue(ws, rng.s.r, c, XLSX)).toLowerCase();
@@ -274,12 +376,29 @@
         if (!nama && !asText(g('nik'))) continue;
         const sheet = asText(g('sheet')) || 'Data Bersih';
         records.push({
-          sheet, baris: asText(g('baris')) || String(r + 1), rt: asText(g('rt')),
+          sheet, baris: asText(g('baris')) || String(r + 1), rt: asText(g('rt')), rw: asText(g('rw')), posyandu: asText(g('posyandu')), posySumber: asText(g('posySumber')),
           nama, jk: g('jk'), tl: g('tl'), nik: g('nik'),
           alamat: asText(g('alamat')), ortu: asText(g('ortu')), jkSumber: asText(g('jkSumber')), fromClean: true,
           extra: (() => { const e = {}; ['anakKe', 'usiaHamil', 'bb', 'pb', 'lk', 'noKK', 'nikOrtu', 'hpOrtu'].forEach((k) => { const v = asText(g('x_' + k)); if (v) e[k] = v; }); return Object.keys(e).length ? e : null; })(),
         });
         perSheet[sheet] = (perSheet[sheet] || 0) + 1;
+      }
+      if (wb.SheetNames.includes('Data Ukur')) {
+        const wu = wb.Sheets['Data Ukur'];
+        const ru = XLSX.utils.decode_range(wu['!ref'] || 'A1:A1');
+        const hc = {};
+        for (let c = ru.s.c; c <= ru.e.c; c++) hc[norm(cellValue(wu, ru.s.r, c, XLSX)).toLowerCase()] = c;
+        const byId = {};
+        records.forEach((rec) => { byId[rec.sheet + '#' + rec.baris] = rec; });
+        for (let r = ru.s.r + 1; r <= ru.e.r; r++) {
+          const v = (h) => (hc[h] === undefined ? null : cellValue(wu, r, hc[h], XLSX));
+          const rec = byId[asText(v('id baris'))];
+          if (!rec) continue;
+          const mo = bulanDariTeks(v('bulan'));
+          const o = {};
+          [['bb', 'bb (kg)'], ['tb', 'tb (cm)'], ['lila', 'lila (cm)'], ['lk', 'lk (cm)']].forEach(([f, h]) => { const n = toNum(v(h)); if (n !== null) o[f] = n; });
+          if (Object.keys(o).length) { rec.ukurMap = rec.ukurMap || {}; rec.ukurMap[mo ? String(mo) : 'any'] = o; }
+        }
       }
       const sheets = Object.entries(perSheet).map(([name, count]) => ({ name, count, status: 'ok', reason: '' }));
       return { records, claimed: {}, perSheet, sheets, warnings: [], fromClean: true };
@@ -305,25 +424,43 @@
    * @param {object[]} records dari extract()
    * @param {{refDate?:string}} opts refDate 'YYYY-MM-DD' untuk hitung usia
    */
+  /** [{field,month,val}] → { '8': {bb,tb,lila,lk}, 'any': {...} } */
+  function ukurMapFromRaw(raw) {
+    const out = {};
+    (raw || []).forEach((u) => {
+      const k = u.month ? String(u.month) : 'any';
+      const n = toNum(u.val);
+      if (n === null) return;
+      (out[k] = out[k] || {})[u.field] = n;
+    });
+    return Object.keys(out).length ? out : null;
+  }
+
   function analyze(records, opts) {
     opts = opts || {};
     const rm = String(opts.refDate || '2026-08-31').match(/^(\d{4})-(\d{2})-(\d{2})$/);
     const ref = rm ? { y: +rm[1], m: +rm[2], d: +rm[3] } : { y: 2026, m: 8, d: 31 };
     const log = [];
     const rows = [];
+    const fnPosy = posyFromFileName(opts.fileName);
+    const fileDef = fnPosy ? { nama: fnPosy, sumber: 'nama file' } : { nama: 'xxxxx', sumber: 'tidak ditemukan (xxxxx)' };
 
     for (const rec of records) {
       const row = {
         id: rec.sheet + '#' + rec.baris,
-        sheet: rec.sheet, baris: rec.baris, rt: rec.rt,
+        sheet: rec.sheet, baris: rec.baris, rt: rec.rt, rw: rec.rw || '000',
+        posyandu: rec.posyandu || fileDef.nama, posySumber: rec.posyandu ? (rec.posySumber || 'file') : fileDef.sumber,
         nama: '', jk: '', jkSumber: '', jkSaran: '', tl: '', nik: '', nikStatus: 'kosong',
         alamat: rec.alamat || '', ortu: rec.ortu || '',
         kosong: [], cek: [],
         adaKolomJK: rec.hasCols ? !!rec.hasCols.jk : true,
         extraFile: rec.extra || null,
+        ukur: rec.ukurMap || ukurMapFromRaw(rec.ukurRaw),
       };
       const addLog = (kolom, dari, ke, alasan) =>
         log.push({ sheet: rec.sheet, baris: rec.baris, kolom, dari: String(dari), ke: String(ke), alasan });
+
+      if (rec.dropped) addLog('BB/TB', rec.dropped.join(', '), 'dipindahkan', 'kolom ukur badan dipindahkan ke data hasil ukur (fitur Tambah Pengukuran); input balita memakai nilai bawaan BB/PB/LK lahir');
 
       // nama
       const namaRaw = rec.nama == null ? '' : String(rec.nama);
@@ -397,17 +534,18 @@
   /* ---------- ekspor ke workbook bersih ---------- */
 
   function buildCleanWorkbook(XLSX, rows, log, meta) {
-    const head = ['No', 'Nama', 'L/P', 'Tgl Lahir', 'NIK', 'Alamat', 'Nama Orang Tua', 'RT', 'Sheet Asal', 'Baris Asal',
+    const head = ['No', 'Nama', 'L/P', 'Tgl Lahir', 'NIK', 'Alamat', 'Nama Orang Tua', 'RT', 'RW', 'Sheet Asal', 'Baris Asal',
       'Status Data', 'Catatan', 'Sumber L/P', 'Status Input', 'Pesan Input',
-      'Anak Ke', 'Usia Kehamilan (minggu)', 'BB Lahir (kg)', 'PB Lahir (cm)', 'LK Lahir (cm)', 'No KK', 'NIK Orang Tua', 'HP Orang Tua'];
+      'Anak Ke', 'Usia Kehamilan (minggu)', 'BB Lahir (kg)', 'PB Lahir (cm)', 'LK Lahir (cm)', 'No KK', 'NIK Orang Tua', 'HP Orang Tua', 'Posyandu', 'Sumber Posyandu'];
     const toLine = (r, i) => [
-      String(i + 1), r.nama, r.jk, r.tl, r.nik, r.alamat, r.ortu, r.rt, r.sheet, r.baris,
+      String(i + 1), r.nama, r.jk, r.tl, r.nik, r.alamat, r.ortu, r.rt, r.rw || '000', r.sheet, r.baris,
       r.kualitas, r.cek.concat(r.kosong.length ? ['Kosong: ' + r.kosong.join(', ')] : []).join('; '),
       r.jkSumber, r.statusInput || '', r.pesan || '',
       ...['anakKe', 'usiaHamil', 'bb', 'pb', 'lk', 'noKK', 'nikOrtu', 'hpOrtu'].map((k) => (r.extra && r.extra[k] != null ? String(r.extra[k]) : '')),
+      r.posyandu || '', r.posySumber || '',
     ];
     const ws1 = XLSX.utils.aoa_to_sheet([head].concat(rows.map(toLine)));
-    ws1['!cols'] = [5, 28, 5, 12, 18, 30, 24, 5, 10, 8, 16, 50, 20, 14, 40, 8, 12, 10, 10, 10, 18, 18, 14].map((w) => ({ wch: w }));
+    ws1['!cols'] = [5, 28, 5, 12, 18, 30, 24, 5, 6, 10, 8, 16, 50, 20, 14, 40, 8, 12, 10, 10, 10, 18, 18, 14, 18, 16].map((w) => ({ wch: w }));
 
     const bad = rows.filter((r) => r.kualitas !== 'Lengkap');
     const ws2 = XLSX.utils.aoa_to_sheet([['Sheet Asal', 'Baris Asal', 'Nama', 'Status Data', 'Masalah']].concat(
@@ -422,10 +560,102 @@
     XLSX.utils.book_append_sheet(wb, ws1, 'Data Bersih');
     XLSX.utils.book_append_sheet(wb, ws2, 'Perlu Dicek');
     XLSX.utils.book_append_sheet(wb, ws3, 'Log Perubahan');
+    const ukurLines = [];
+    rows.forEach((r) => {
+      Object.entries(r.ukur || {}).forEach(([k, v]) => ukurLines.push([r.id, r.nik, r.nama, r.tl, k === 'any' ? '' : BULAN_NAMA[+k], v.bb == null ? '' : v.bb, v.tb == null ? '' : v.tb, v.lila == null ? '' : v.lila, v.lk == null ? '' : v.lk]));
+    });
+    if (ukurLines.length) {
+      const ws4 = XLSX.utils.aoa_to_sheet([['ID Baris', 'NIK', 'Nama', 'Tgl Lahir', 'Bulan', 'BB (kg)', 'TB (cm)', 'LiLA (cm)', 'LK (cm)']].concat(ukurLines));
+      XLSX.utils.book_append_sheet(wb, ws4, 'Data Ukur');
+    }
     return wb;
   }
 
-  const api = { extract, extractGrids, analyze, buildCleanWorkbook, parseTanggal, analyzeNik, nikToText, normJK };
+  /* ---------- hasil ukur dari file terpisah ---------- */
+
+  /** Baca file hasil ukur: kolom NIK/Nama/Tgl Lahir (+ Bulan) dan BB/TB/LiLA/LK, bentuk panjang atau lebar ("BB Agu", "TB Sep"). */
+  function readUkurFile(XLSX, wb) {
+    const entries = [];
+    const notes = [];
+    for (const name of wb.SheetNames) {
+      const grid = sheetToGrid(XLSX, name, wb.Sheets[name]);
+      let hdr = -1, cols = null;
+      for (let r = 0; r < Math.min(grid.rows.length, 25); r++) {
+        const cells = grid.rows[r] || [];
+        const c = {}; const uk = [];
+        cells.forEach((v, i) => {
+          if (isEmpty(v) || typeof v !== 'string') return;
+          const t = norm(v).toLowerCase();
+          const key = headerKey(v);
+          if (key && key !== 'ukur' && c[key] === undefined) c[key] = i;
+          const u = parseUkurHeader(t);
+          if (u && u.field !== 'abaikan') uk.push({ i, field: u.field, month: u.month });
+        });
+        if ((c.nik !== undefined || c.nama !== undefined) && uk.length) { hdr = r; cols = { c, uk }; break; }
+      }
+      if (hdr < 0) { notes.push('Sheet "' + name + '" dilewati: tidak ada kolom NIK/Nama dan BB/TB.'); continue; }
+      for (let r = hdr + 1; r < grid.rows.length; r++) {
+        const cells = grid.rows[r] || [];
+        const g = (k) => (cols.c[k] === undefined || isEmpty(cells[cols.c[k]]) ? null : cells[cols.c[k]]);
+        const nik = analyzeNikText(g('nik'));
+        const nama = asText(g('nama'));
+        if (!nik && !nama) continue;
+        const rowMonth = cols.c.bulanUkur !== undefined ? bulanDariTeks(cells[cols.c.bulanUkur]) : null;
+        const per = {};
+        cols.uk.forEach((u) => {
+          const n = toNum(cells[u.i]);
+          if (n === null) return;
+          const mo = u.month || rowMonth || null;
+          const k = mo ? String(mo) : 'any';
+          (per[k] = per[k] || {})[u.field] = n;
+        });
+        const tl = g('tl') === null ? '' : ((parseTanggal(g('tl')) || {}).dmy || '');
+        Object.entries(per).forEach(([k, v]) => entries.push({ nik, nama, tl, month: k, ukur: v, sheet: name, baris: r + 1 }));
+      }
+    }
+    return { entries, notes };
+  }
+  function analyzeNikText(v) { const t = nikToText(v); return /^\d{16}$/.test(t) ? t : ''; }
+
+  const keyNama = (n, tl) => norm(n).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() + '|' + (tl || '');
+
+  /** Tempel hasil ukur ke baris balita: cocokkan lewat NIK, lalu Nama + Tgl Lahir. */
+  function matchUkur(rows, entries) {
+    const byNik = {}, byNama = {}, byNamaOnly = {};
+    rows.forEach((r) => {
+      if (r.nik && /^\d{16}$/.test(r.nik)) byNik[r.nik] = r;
+      byNama[keyNama(r.nama, r.tl)] = r;
+      (byNamaOnly[keyNama(r.nama, '')] = byNamaOnly[keyNama(r.nama, '')] || []).push(r);
+    });
+    let matched = 0; const unmatched = [];
+    entries.forEach((e) => {
+      let r = (e.nik && byNik[e.nik]) || (e.tl && byNama[keyNama(e.nama, e.tl)]) || null;
+      if (!r && !e.tl && e.nama) { const l = byNamaOnly[keyNama(e.nama, '')]; if (l && l.length === 1) r = l[0]; }
+      if (!r) { unmatched.push(e.nama || e.nik); return; }
+      r.ukur = r.ukur || {};
+      r.ukur[e.month] = Object.assign({}, r.ukur[e.month] || {}, e.ukur);
+      matched++;
+    });
+    return { matched, unmatched: [...new Set(unmatched)] };
+  }
+
+  /** Template hasil ukur: satu baris per anak, kolom kosong untuk diisi setelah menimbang/mengukur. */
+  function buildUkurTemplate(XLSX, rows, months) {
+    const nm = (m) => BULAN_NAMA[m].slice(0, 3);
+    const head = ['NIK', 'Nama', 'Tgl Lahir', 'Posyandu'];
+    months.forEach((m) => { head.push('BB ' + nm(m) + ' (kg)', 'TB ' + nm(m) + ' (cm)'); });
+    const lines = rows.map((r) => [r.nik, r.nama, r.tl, r.posyandu || ''].concat(months.flatMap((m) => {
+      const u = (r.ukur || {})[String(m)] || {};
+      return [u.bb == null ? '' : u.bb, u.tb == null ? '' : u.tb];
+    })));
+    const ws = XLSX.utils.aoa_to_sheet([head].concat(lines));
+    ws['!cols'] = [18, 28, 12, 18].concat(months.flatMap(() => [11, 11])).map((w) => ({ wch: w }));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Hasil Ukur');
+    return wb;
+  }
+
+  const api = { parseUkurHeader, readUkurFile, matchUkur, buildUkurTemplate, BULAN_NAMA, parsePosyName, posyFromFileName, extract, extractGrids, analyze, buildCleanWorkbook, parseTanggal, analyzeNik, nikToText, normJK };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GiziCore = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -5,7 +5,7 @@
   if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = '../lib/pdf.worker.min.js';
   const BARU = 'https://sigizikesga.kemkes.go.id/ppgbm/index.php/Balita/baru.html';
   const MIN_UJI = 3; // jumlah data terkirim di mode semi sebelum mode otomatis penuh dibuka
-  const DEF = { desa: '', posy: '', posyList: [], mode: 'auto', delay: 1500, isiRT: true, refDate: '2026-08-31',
+  const DEF = { desa: '1671070003', posy: '', posyList: [], mode: 'auto', delay: 1500, isiRT: true, refDate: '2026-08-31',
     isiDefault: true, usiaHamil: '34', bb: '3.0', pb: '50', lk: '33',
     isiXxx: true, xxx: 'xxxxxxxxx', anakKe: '',
     noKK: '0000000000000000', nikOrtu: '0000000000000000', hpOrtu: '0000000000' };
@@ -16,7 +16,7 @@
     rows.forEach((r) => {
       const e = Object.assign({}, r.extra || {});
       const put = (k, v) => { if (v !== undefined && v !== null && String(v).trim() !== '' && (e[k] === undefined || String(e[k]).trim() === '')) e[k] = String(v).trim(); };
-      if (st.isiDefault) { put('usiaHamil', st.usiaHamil); put('bb', st.bb); put('pb', st.pb); put('lk', st.lk); }
+      if (st.isiDefault) { e.usiaHamil = String(st.usiaHamil).trim(); e.bb = String(st.bb).trim(); e.pb = String(st.pb).trim(); e.lk = String(st.lk).trim(); }   // selalu pakai input kita
       { put('noKK', st.noKK); put('nikOrtu', st.nikOrtu); put('hpOrtu', st.hpOrtu); }
       put('anakKe', st.anakKe);
       r.extra = e;
@@ -37,7 +37,7 @@
     S.log = r.log || [];
     S.meta = r.meta || null;
     S.settings = Object.assign({}, DEF, r.settings || {});
-    if (S.settings.cfgV !== 2) { S.settings.cfgV = 2; S.settings.isiXxx = true; S.settings.isiDefault = true; S.settings.mode = 'auto'; await chrome.storage.local.set({ settings: S.settings }); }
+    if (S.settings.cfgV !== 3) { S.settings.cfgV = 3; if (!S.settings.desa) S.settings.desa = '1671070003'; S.settings.isiXxx = true; S.settings.isiDefault = true; S.settings.mode = 'auto'; await chrome.storage.local.set({ settings: S.settings }); }
     S.run = r.run || { state: 'idle', msg: '' };
     render();
   }
@@ -86,7 +86,7 @@
     // pengaturan
     $('desa').value = S.settings.desa;
     const ps = $('posy');
-    ps.innerHTML = '<option value="">— kosongkan —</option>' + (S.settings.posyList || []).map((o) => '<option value="' + esc(o.value) + '">' + esc(o.text) + '</option>').join('');
+    ps.innerHTML = '<option value="">— otomatis dari data —</option>' + (S.settings.posyList || []).map((o) => '<option value="' + esc(o.value) + '">' + esc(o.text) + '</option>').join('');
     ps.value = S.settings.posy;
     $('isirt').checked = !!S.settings.isiRT;
     $('delay').value = S.settings.delay;
@@ -170,7 +170,7 @@
       ex.kind = ext === 'docx' ? 'Word' : ext === 'pdf' ? 'PDF' : 'Excel';
     } catch (e) { alert('Gagal membaca file: ' + e.message); return; }
     if (!ex.records.length) { alert('Tidak ada tabel balita yang ditemukan di file ini (dicari tabel dengan kolom Nama dan Tgl Lahir).'); return; }
-    const { rows, log } = GiziCore.analyze(ex.records, { refDate: S.settings.refDate });
+    const { rows, log } = GiziCore.analyze(ex.records, { refDate: S.settings.refDate, fileName: file.name });
 
     // --- popup 1: ringkasan data kosong ---
     const q = { Lengkap: 0, 'Ada yang kosong': 0, 'Perlu dicek': 0 };
@@ -230,6 +230,7 @@
     siapkanKolomWajib(rows, S.settings);
     S.queue = rows; S.log = log;
     S.meta = { fileName: file.name, claimed: ex.claimed, perSheet: ex.perSheet, loadedAt: Date.now() };
+    await chrome.storage.local.set({ ukurTasks: [], run2: { state: 'idle', msg: '' } });
     await chrome.storage.local.set({ queue: rows, log, meta: S.meta, run: { state: 'idle', msg: '' } });
     render();
   }
@@ -267,7 +268,7 @@
   $('btn-export').addEventListener('click', () => exportXlsx(S.queue, S.log));
   $('btn-clear').addEventListener('click', async () => {
     if (!confirm('Hapus semua data balita dan progres dari ekstensi ini? File Excel Anda tidak terpengaruh.')) return;
-    await chrome.storage.local.remove(['queue', 'log', 'meta', 'run']);
+    await chrome.storage.local.remove(['queue', 'log', 'meta', 'run', 'ukurTasks', 'run2']);
   });
   $('btn-start').addEventListener('click', start);
   $('btn-pause').addEventListener('click', () => chrome.storage.local.set({ run: { state: 'paused', msg: 'Dijeda.' } }));

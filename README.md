@@ -29,7 +29,23 @@ di `sigizikesga.kemkes.go.id` secara otomatis. Semua data diproses di komputer i
    - **Semi-otomatis** (bawaan): form terisi, kolom wajib yang belum ada di Excel diberi tanda merah. Anda lengkapi lalu klik **Simpan** sendiri; ekstensi lanjut ke balita berikutnya.
    - **Otomatis penuh** (bawaan): langsung terisi dan tersimpan tanpa banner. Data yang ditolak website ditandai *gagal* dan dilewati; berhenti jika 3 data berturut-turut ditolak.
 
+## Fitur 2: Tambah Pengukuran
+
+Pilih tab **Tambah Pengukuran** di bagian atas panel. File balita yang sama dipakai ulang (data bersih tersimpan di browser, tidak perlu upload lagi; boleh juga upload ulang).
+
+1. **Hasil ukur:** berat/tinggi badan **hanya** dari hasil timbang dan ukur asli yang Anda isi di Excel. Klik *Unduh template hasil ukur* (satu baris per anak, kolom BB/TB tiap bulan), isi setelah mengukur, lalu *Pilih file hasil ukur*. Pencocokan lewat NIK, lalu Nama + Tgl Lahir. Kolom BB/TB di file balita (mis. `BB Agu (kg)`, `TB Sep`) juga terbaca dan disimpan di sheet **Data Ukur** pada Excel bersih. Anak tanpa hasil ukur dilewati; tidak ada angka yang dibuat atau diperkirakan.
+2. **Jadwal dan isian:** pilih bulan dan tahun; isi tanggal posyandu tiap bulan (awal: Pelita Hati 17, Sawit Ceria 25, Bersatu 16, Borang Indah 20, Sangkuriang 11). Tanggal yang jatuh pada Minggu otomatis jadi Senin. Cara ukur: usia ≥ 24 bulan = berdiri, di bawahnya = terlentang. Vitamin A "Ya" hanya di bulan yang ditulis dan untuk anak ≥ 6 bulan. Kelas ibu dan MBG berlaku untuk semua anak; isi sesuai kenyataan. Pitting edema dibiarkan bawaan.
+3. **Pratinjau:** daftar pengukuran yang akan dikirim, dan daftar yang dilewati beserta alasannya.
+4. **Jalankan:** ekstensi membuka Daftar Balita, lalu per anak: halaman Pengukuran (lewat NIK; bila NIK bukan NIK asli, dicari dulu di Daftar Balita lewat nama + tgl lahir) → Tambah Pengukuran → isi → Simpan. Tanggal yang sudah tercatat di halaman anak dilewati (tidak dobel). Berhenti bila 3 pengukuran berturut-turut gagal.
+   Angka di luar batas wajar (salah ketik: BB < 1,5 atau > 35 kg, TB < 40 atau > 130 cm) tidak dikirim dan ditandai "perlu dicek".
+
+Belum diuji di situs asli: bentuk tanggal di tabel pengukuran (dipakai untuk mendeteksi duplikat), dan pesan hasil simpan. Coba 2-3 anak dulu.
+
 ## Aturan data
+
+- **Tabel balita vs ibu:** header tabel diperiksa. Kolom `Nama`, `Nama Balita/Anak/Bayi` diambil; tabel yang hanya punya `Nama Ibu` dilewati, begitu pula sheet bernama ibu/bumil/busui tanpa judul balita. `Nama Ibu` di tabel balita dipakai sebagai Nama Orang Tua bila tidak ada kolom orang tua.
+- **Desa & Posyandu otomatis:** desa bawaan **SAKO**. Nama posyandu dicari berurutan dari kolom `Posyandu` di header, judul tabel/nama sheet ("POSYANDU DELIMA"), lalu nama file; jika tidak ada → `xxxxx`. Nama dicocokkan dengan daftar posyandu desa SAKO; bila tidak ada, dicoba di SAKO BARU. Bila tetap tidak ada, posyandu tidak dipilih (daftar website tidak bisa diisi teks) dan dicatat di Pesan Input. Pilihan manual di panel menimpa semua ini.
+- **RT/RW:** dibaca dari kolom `RT`, `RW`, atau `RT/RW`, lalu judul tabel ("RT. 05 RW. 02"), lalu nama sheet. RW kosong → `000`.
 
 - File asli tidak diubah. Perubahan hanya format (tanggal serial Excel → `dd-mm-yyyy`, NIK → teks, spasi berlebih), semuanya tercatat di sheet **Log Perubahan**.
 - NIK yang bukan 16 digit, tidak cocok dengan tanggal lahir, atau ganda **tidak diperbaiki**; hanya ditandai di sheet **Perlu Dicek**.
@@ -59,6 +75,9 @@ sidepanel/               antarmuka (upload, popup, pengaturan, kontrol)
 core/clean.js            pembersihan Excel (tanpa ketergantungan ke website)
 content/content.js       pengisi form + antrean (jalan di halaman Sigizi)
 content/bridge.js        jembatan ke jQuery/Select2/datepicker milik halaman
+core/ukur.js             jadwal tanggal ukur + penyusun antrean pengukuran
+content/ukur.js          pengisi form Tambah Pengukuran (jalan di halaman Sigizi)
+sidepanel/ukurpanel.js   panel fitur 2 + pilihan fitur
 core/readers.js          pembaca Word (.docx) dan PDF → grid yang sama dengan sheet Excel
 lib/xlsx.full.min.js     SheetJS 0.18.5 (lokal)
 lib/jszip.min.js         JSZip 3.10.1 (membuka .docx)

@@ -7,14 +7,14 @@
   <link rel="stylesheet" href="sidepanel.css">
 </head>
 <body>
-  <header>
-    <h1>Auto Input Balita <small id="ver" class="muted"></small></h1>
-    <p>Sigizi Kesga · data diproses di komputer ini, tidak dikirim ke server mana pun.</p>
-  <div id="ver-warn" class="notice err small" hidden></div>
-  </header>
+
+  <nav class="seg" role="tablist" aria-label="Pilih fitur">
+    <button id="tab-input" class="seg-btn on" role="tab" aria-selected="true"><b>Input Balita</b><span>tambah data anak</span></button>
+    <button id="tab-ukur" class="seg-btn" role="tab" aria-selected="false"><b>Tambah Pengukuran</b><span>BB / TB tiap bulan</span></button>
+  </nav>
 
   <section class="card" id="card-file">
-    <h2><span class="step">1</span> Data Excel</h2>
+    <h2>Data balita <small class="muted">dipakai oleh kedua fitur · tersimpan di browser</small></h2>
     <div class="row">
       <label class="btn primary" for="file">Pilih file (Excel / Word / PDF)</label>
       <input id="file" type="file" accept=".xlsx,.xls,.docx,.pdf" hidden>
@@ -31,8 +31,9 @@
     </div>
   </section>
 
+  <div id="view-input">
   <section class="card" id="card-set">
-    <h2><span class="step">2</span> Pengaturan</h2>
+    <h2><span class="step">1</span> Pengaturan</h2>
     <label class="field">Desa / Kelurahan *
       <select id="desa">
         <option value="">— pilih —</option>
@@ -42,10 +43,10 @@
     </label>
     <label class="field">Posyandu
       <div class="row">
-        <select id="posy" class="grow"><option value="">— kosongkan —</option></select>
+        <select id="posy" class="grow"><option value="">— otomatis dari data —</option></select>
         <button id="btn-posy" class="btn">Muat daftar</button>
       </div>
-      <small class="muted" id="posy-hint">Buka halaman Tambah Balita di Chrome, pilih desa, lalu klik Muat daftar.</small>
+      <small class="muted" id="posy-hint">Kosong = otomatis: nama posyandu dibaca dari header/judul/nama sheet/nama file, dicari di SAKO lalu SAKO BARU. Pilih manual hanya bila ingin memaksa satu posyandu.</small>
     </label>
     <label class="check"><input type="checkbox" id="isirt" checked> Isi kolom RT dari nama sheet</label>
     <div class="field">Nilai bawaan kolom wajib lain
@@ -75,7 +76,7 @@
   </section>
 
   <section class="card" id="card-run">
-    <h2><span class="step">3</span> Jalankan</h2>
+    <h2><span class="step">2</span> Jalankan</h2>
     <div id="run-msg" class="notice" hidden></div>
     <div class="progress"><div id="bar"></div></div>
     <div id="counts" class="muted">—</div>
@@ -93,6 +94,65 @@
       <th title="Ikut diinput">✓</th><th>Nama</th><th>RT</th><th>Tgl Lahir</th><th>L/P</th><th>Data</th><th>Input</th>
     </tr></thead><tbody></tbody></table></div>
   </section>
+  </div>
+
+  <div id="view-ukur" hidden>
+    <section class="card" id="u-card-data">
+      <h2><span class="step">1</span> Hasil ukur</h2>
+      <div id="u-status" class="notice">Belum ada data balita. Pilih file di kartu "Data balita" di atas.</div>
+      <p class="muted small">Berat dan tinggi badan <b>hanya</b> diambil dari hasil timbang dan ukur yang Anda isi di Excel. Anak tanpa hasil ukur dilewati, tidak diisi apa pun.</p>
+      <div class="row">
+        <button id="u-tpl" class="btn" disabled>Unduh template hasil ukur</button>
+        <label class="btn primary" for="u-file" id="u-file-lbl">Pilih file hasil ukur</label>
+        <input id="u-file" type="file" accept=".xlsx,.xls" hidden>
+      </div>
+      <small class="muted">Template berisi satu baris per anak (NIK, nama, tgl lahir) dengan kolom BB dan TB tiap bulan. Isi setelah mengukur, simpan, lalu pilih kembali di sini. Kolom BB/TB di file balita juga ikut terbaca.</small>
+      <details id="u-unm" hidden><summary class="small">Baris yang tidak cocok dengan data balita</summary><div id="u-unm-list" class="small"></div></details>
+    </section>
+
+    <section class="card" id="u-card-set">
+      <h2><span class="step">2</span> Jadwal dan isian</h2>
+      <div class="field">Bulan yang diinput
+        <div class="chips" id="u-bulan"></div>
+        <label class="inline">Tahun <input id="u-tahun" type="number" min="2020" max="2100" value="2026" style="width:5.5em"></label>
+      </div>
+      <div class="field">Jadwal posyandu <small class="muted">tanggal ukur tiap bulan · jatuh di hari Minggu otomatis jadi Senin</small>
+        <div id="u-jadwal" class="jadwal"></div>
+      </div>
+      <div class="defgrid">
+        <label>Ikut kelas ibu balita
+          <select id="u-kelas"><option value="1">Ya</option><option value="0">Tidak</option><option value="">Kosongkan</option></select></label>
+        <label>Menerima MBG bulan ini
+          <select id="u-mbg"><option value="1">Ya</option><option value="0">Tidak</option><option value="">Kosongkan</option></select></label>
+        <label>Vitamin A di bulan (angka)
+          <input id="u-vita" type="text" value="8" inputmode="numeric" placeholder="mis. 2, 8"></label>
+        <label>Jeda antar data (ms)
+          <input id="u-delay" type="number" min="500" step="250" value="1500"></label>
+      </div>
+      <small class="muted">Kelas ibu dan MBG berlaku untuk semua anak: isi sesuai kenyataan. Cara ukur otomatis: usia ≥ 24 bulan = berdiri, di bawahnya = terlentang. Vitamin A "Ya" hanya di bulan yang Anda tulis dan untuk anak ≥ 6 bulan. Pitting edema dibiarkan bawaan.</small>
+    </section>
+
+    <section class="card" id="u-card-prev">
+      <h2><span class="step">3</span> Pratinjau <span id="u-count" class="muted"></span></h2>
+      <div class="tablewrap"><table id="u-tbl"><thead><tr>
+        <th>Nama</th><th>Posyandu</th><th>Tgl ukur</th><th>BB</th><th>TB</th><th>Cara</th><th>Vit A</th><th>Status</th>
+      </tr></thead><tbody></tbody></table></div>
+      <details id="u-skip" hidden><summary class="small" id="u-skip-sum"></summary><div id="u-skip-list" class="small"></div></details>
+    </section>
+
+    <section class="card" id="u-card-run">
+      <h2><span class="step">4</span> Jalankan</h2>
+      <div id="u-run-msg" class="notice" hidden></div>
+      <div class="progress"><div id="u-bar"></div></div>
+      <div id="u-counts" class="muted">—</div>
+      <div class="row">
+        <button id="u-start" class="btn primary" disabled>Mulai</button>
+        <button id="u-pause" class="btn" disabled>Jeda</button>
+        <button id="u-retry" class="btn ghost" disabled>Ulangi yang gagal</button>
+      </div>
+      <small class="muted">Login ke Sigizi manual di Chrome. Ekstensi membuka Daftar Balita, lalu menambah pengukuran satu per satu. Pengukuran yang tanggalnya sudah tercatat di halaman anak dilewati.</small>
+    </section>
+  </div>
 
   <!-- Popup 1: ringkasan data kosong -->
   <dialog id="dlg-summary">
@@ -127,6 +187,8 @@
   <script src="../lib/pdf.min.js"></script>
   <script src="../core/clean.js"></script>
   <script src="../core/readers.js"></script>
+  <script src="../core/ukur.js"></script>
   <script src="sidepanel.js"></script>
+  <script src="ukurpanel.js"></script>
 </body>
 </html>

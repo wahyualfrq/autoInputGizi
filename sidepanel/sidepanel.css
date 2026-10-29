@@ -65,3 +65,27 @@ dialog h3 { margin: 0 0 6px; font-size: 15px; }
 .sheets { font-size: 12px; margin: 6px 0; }
 .sheets div { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; border-bottom: 1px dashed var(--line); }
 .sheets .skip { color: var(--muted); }
+
+/* ---- pilihan fitur ---- */
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px; margin: 0 0 10px; background: var(--line); border-radius: 12px; position: sticky; top: 0; z-index: 5; }
+.seg-btn { all: unset; box-sizing: border-box; cursor: pointer; padding: 8px 10px; border-radius: 9px; text-align: center; color: var(--muted); }
+.seg-btn b { display: block; font-size: 13px; color: inherit; }
+.seg-btn span { display: block; font-size: 11px; opacity: .85; }
+.seg-btn.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.18); }
+.seg-btn.on b { color: var(--green); }
+.seg-btn:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+.card h2 small { font-weight: 400; font-size: 11px; }
+.chips { display: flex; flex-wrap: wrap; gap: 5px; margin: 5px 0; }
+.chips label { display: inline-block; padding: 3px 9px; border: 1px solid var(--line); border-radius: 14px; cursor: pointer; font-weight: 500; font-size: 12px; background: var(--card); }
+.chips input { display: none; }
+.chips label.on { background: var(--green); border-color: var(--green); color: #fff; }
+label.inline { font-weight: 500; }
+.jadwal .jrow { display: grid; grid-template-columns: 1fr 4.2em; gap: 4px 8px; align-items: center; padding: 5px 0; border-bottom: 1px dashed var(--line); font-weight: 400; }
+.jadwal .jrow b { font-weight: 600; }
+.jadwal .jrow input { width: 100%; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--ink); font: inherit; }
+.jadwal .jrow small { grid-column: 1 / -1; color: var(--muted); }
+.jadwal .jrow.kosong input { border-color: var(--amber); }
+.defgrid select { display: block; width: 100%; margin-top: 2px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--ink); font: inherit; }
+#u-bar { height: 100%; width: 0; background: var(--green); transition: width .3s; }
+#u-skip-list div { padding: 2px 0; border-bottom: 1px dashed var(--line); }
+details summary { cursor: pointer; }

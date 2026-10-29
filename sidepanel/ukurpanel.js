@@ -1,0 +1,210 @@
+/* Panel fitur "Tambah Pengukuran" + pilihan fitur (tab). Berjalan terpisah dari sidepanel.js; data lewat chrome.storage. */
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const U = window.GiziUkur, C = window.GiziCore;
+  const DAFTAR = 'https://sigizikesga.kemkes.go.id/ppgbm/index.php/Balita/daftar.html';
+  const CFG_DEF = { tahun: 2026, bulan: [8, 9, 10], jadwal: {}, kelas: '1', mbg: '1', vita: '8', delay: 1500 };
+  const DONE = ['berhasil', 'terkirim'];
+  const FINAL = ['berhasil', 'terkirim', 'dilewati', 'gagal'];
+
+  let S = { queue: [], cfg: Object.assign({}, CFG_DEF), tasks: [], run2: { state: 'idle', msg: '' }, run: { state: 'idle' }, ui: { mode: 'input' }, lewat: [], note: null };
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const save = (o) => chrome.storage.local.set(o);
+
+  async function load() {
+    const r = await chrome.storage.local.get(['queue', 'ukurCfg', 'ukurTasks', 'run2', 'run', 'ui']);
+    S.queue = r.queue || [];
+    S.cfg = Object.assign({}, CFG_DEF, r.ukurCfg || {});
+    S.tasks = r.ukurTasks || [];
+    S.run2 = r.run2 || { state: 'idle', msg: '' };
+    S.run = r.run || { state: 'idle' };
+    S.ui = r.ui || { mode: 'input' };
+    setMode(S.ui.mode, false);
+    renderConfig();
+    if (S.run2.state !== 'running') await rebuild();
+    render();
+  }
+
+  chrome.storage.onChanged.addListener(async (ch, area) => {
+    if (area !== 'local') return;
+    let needRebuild = false;
+    if (ch.queue) { S.queue = ch.queue.newValue || []; needRebuild = true; }
+    if (ch.ukurTasks) S.tasks = ch.ukurTasks.newValue || [];
+    if (ch.run2) S.run2 = ch.run2.newValue || { state: 'idle', msg: '' };
+    if (ch.run) S.run = ch.run.newValue || { state: 'idle' };
+    if (needRebuild) { renderConfig(); if (S.run2.state !== 'running') await rebuild(); }
+    render();
+  });
+
+  /* ---------- pilihan fitur ---------- */
+  function setMode(m, persist) {
+    const ukur = m === 'ukur';
+    $('view-input').hidden = ukur;
+    $('view-ukur').hidden = !ukur;
+    $('tab-input').classList.toggle('on', !ukur);
+    $('tab-ukur').classList.toggle('on', ukur);
+    $('tab-input').setAttribute('aria-selected', String(!ukur));
+    $('tab-ukur').setAttribute('aria-selected', String(ukur));
+    S.ui.mode = m;
+    if (persist !== false) save({ ui: { mode: m } });
+  }
+  $('tab-input').addEventListener('click', () => setMode('input'));
+  $('tab-ukur').addEventListener('click', () => setMode('ukur'));
+
+  /* ---------- konfigurasi ---------- */
+  const posyList = () => {
+    const seen = new Map();
+    S.queue.forEach((r) => { const k = U.normPosy(r.posyandu); if (!seen.has(k)) seen.set(k, r.posyandu || ''); });
+    return [...seen.entries()];
+  };
+  const effJadwal = () => {
+    const j = {};
+    posyList().forEach(([k]) => { const v = S.cfg.jadwal[k] !== undefined ? S.cfg.jadwal[k] : U.JADWAL_AWAL[k]; if (v) j[k] = v; });
+    return j;
+  };
+  const bulanLabel = (b) => U.BULAN[b].slice(0, 3);
+
+  function renderConfig() {
+    $('u-bulan').innerHTML = [...Array(12)].map((_, i) => {
+      const b = i + 1, on = S.cfg.bulan.includes(b);
+      return '<label class="' + (on ? 'on' : '') + '"><input type="checkbox" value="' + b + '"' + (on ? ' checked' : '') + '>' + U.BULAN[b] + '</label>';
+    }).join('');
+    $('u-tahun').value = S.cfg.tahun;
+    $('u-kelas').value = S.cfg.kelas;
+    $('u-mbg').value = S.cfg.mbg;
+    $('u-vita').value = S.cfg.vita;
+    $('u-delay').value = S.cfg.delay;
+    renderJadwal();
+  }
+  function renderJadwal() {
+    const list = posyList();
+    const j = effJadwal();
+    if (!list.length) { $('u-jadwal').innerHTML = '<span class="muted small">Muncul setelah data balita dimuat.</span>'; return; }
+    $('u-jadwal').innerHTML = list.map(([k, nama]) => {
+      const day = j[k] || '';
+      const tgl = day ? S.cfg.bulan.slice().sort((a, b) => a - b).map((b) => { const t = U.tanggalUkur(+S.cfg.tahun, b, +day); return bulanLabel(b) + ' ' + t.dmy.slice(0, 2) + (t.geser ? ' (Sen)' : ''); }).join(' · ') : 'isi tanggalnya';
+      return '<div class="jrow' + (day ? '' : ' kosong') + '"><b>' + esc(nama || '(tanpa nama)') + '</b><input type="number" min="1" max="31" data-k="' + esc(k) + '" value="' + esc(day) + '" placeholder="tgl" aria-label="Tanggal posyandu ' + esc(nama) + '"><small>' + esc(tgl) + '</small></div>';
+    }).join('');
+  }
+
+  async function saveCfg() { await save({ ukurCfg: S.cfg }); await rebuild(); render(); }
+
+  $('u-bulan').addEventListener('change', (e) => {
+    S.cfg.bulan = [...$('u-bulan').querySelectorAll('input:checked')].map((i) => +i.value).sort((a, b) => a - b);
+    $('u-bulan').querySelectorAll('label').forEach((l) => l.classList.toggle('on', l.querySelector('input').checked));
+    renderJadwal(); saveCfg();
+  });
+  $('u-tahun').addEventListener('change', (e) => { S.cfg.tahun = +e.target.value || 2026; renderJadwal(); saveCfg(); });
+  $('u-jadwal').addEventListener('change', (e) => {
+    const k = e.target.dataset.k; if (!k) return;
+    const v = parseInt(e.target.value, 10);
+    S.cfg.jadwal[k] = v >= 1 && v <= 31 ? v : '';
+    renderJadwal(); saveCfg();
+  });
+  [['u-kelas', 'kelas'], ['u-mbg', 'mbg'], ['u-vita', 'vita']].forEach(([id, k]) => $(id).addEventListener('change', (e) => { S.cfg[k] = e.target.value.trim(); saveCfg(); }));
+  $('u-delay').addEventListener('change', (e) => { S.cfg.delay = Math.max(500, +e.target.value || 1500); save({ ukurCfg: S.cfg }); });
+
+  /* ---------- susun tugas ---------- */
+  async function rebuild() {
+    const vita = String(S.cfg.vita || '').split(/[^0-9]+/).filter(Boolean).map(Number);
+    const { tasks, lewat } = U.buildTasks(S.queue, { tahun: +S.cfg.tahun, bulan: S.cfg.bulan, jadwal: effJadwal(), kelas: S.cfg.kelas, mbg: S.cfg.mbg, vitaBulan: vita });
+    const old = new Map(S.tasks.map((t) => [t.id, t]));
+    tasks.forEach((t) => { const o = old.get(t.id); if (o && FINAL.includes(o.status)) { t.status = o.status; t.pesan = o.pesan; if (o.url) t.url = o.url; } });
+    S.tasks = tasks; S.lewat = lewat;
+    await save({ ukurTasks: tasks });
+  }
+
+  /* ---------- tampilan ---------- */
+  function render() {
+    const n = S.queue.length;
+    const adaUkur = S.queue.filter((r) => r.ukur && Object.values(r.ukur).some((u) => u && u.bb != null)).length;
+    const st = $('u-status');
+    if (!n) { st.className = 'notice'; st.textContent = 'Belum ada data balita. Pilih file di kartu "Data balita" di atas.'; }
+    else {
+      st.className = 'notice ' + (adaUkur ? 'ok' : '');
+      st.innerHTML = '<b>' + n + '</b> balita dimuat · <b>' + adaUkur + '</b> sudah punya hasil ukur' + (adaUkur ? '' : ' (belum ada). Unduh template, isi BB/TB setelah mengukur, lalu pilih filenya di sini.') + (S.note ? '<br>' + esc(S.note) : '');
+    }
+    $('u-tpl').disabled = !n;
+
+    const running = S.run2.state === 'running';
+    const tb = $('u-tbl').tBodies[0];
+    const rows = S.tasks.slice(0, 400);
+    tb.innerHTML = rows.map((t) => '<tr><td class="nama">' + esc(t.nama) + '</td><td>' + esc(t.posyandu) + '</td><td>' + esc(t.tanggal) + (t.geser ? ' <span class="muted">(Sen)</span>' : '') + '</td><td>' + esc(t.bb) + '</td><td>' + esc(t.tb) + '</td><td>' + (t.cara === '1' ? 'berdiri' : 'terlentang') + '</td><td>' + (t.vita === '1' ? 'Ya' : 'Tidak') + '</td>' +
+      '<td><span class="chip ' + ({ berhasil: 'ok', terkirim: 'info', gagal: 'bad', dilewati: 'mute', mengisi: 'warn', menunggu: 'mute' }[t.status] || 'mute') + '" title="' + esc(t.pesan) + '">' + esc(t.status) + '</span></td></tr>').join('');
+    $('u-count').textContent = '(' + S.tasks.length + ' pengukuran)';
+    const sk = $('u-skip');
+    sk.hidden = !S.lewat.length;
+    if (S.lewat.length) {
+      $('u-skip-sum').textContent = S.lewat.length + ' dilewati (belum ada hasil ukur / jadwal kosong)';
+      const grp = {};
+      S.lewat.forEach((x) => { (grp[x.alasan.replace(/ untuk \w+$/, '')] = grp[x.alasan.replace(/ untuk \w+$/, '')] || []).push(x.nama + ' (' + bulanLabel(x.bulan) + ')'); });
+      $('u-skip-list').innerHTML = Object.entries(grp).map(([a, l]) => '<div><b>' + esc(a) + '</b> — ' + esc(l.slice(0, 40).join(', ')) + (l.length > 40 ? ' …+' + (l.length - 40) : '') + '</div>').join('');
+    }
+
+    const c = (s) => S.tasks.filter((t) => t.status === s).length;
+    const total = S.tasks.length;
+    const fin = c('berhasil') + c('terkirim') + c('dilewati') + c('gagal');
+    $('u-bar').style.width = (total ? Math.round((fin / total) * 100) : 0) + '%';
+    $('u-counts').textContent = total ? 'Tersimpan ' + (c('berhasil') + c('terkirim')) + ' / ' + total + ' · menunggu ' + c('menunggu') + ' · dilewati ' + c('dilewati') + ' · gagal ' + c('gagal') : '—';
+    const rm = $('u-run-msg');
+    const msg = S.run2 && S.run2.msg;
+    rm.hidden = !msg;
+    rm.textContent = msg || '';
+    rm.className = 'notice' + (S.run2.state === 'done' ? ' ok' : S.run2.state === 'paused' ? ' err' : '');
+    const blocked = S.run && S.run.state === 'running';
+    $('u-start').disabled = running || blocked || !S.tasks.some((t) => t.status === 'menunggu');
+    $('u-start').title = blocked ? 'Fitur Input Balita sedang berjalan' : '';
+    $('u-start').textContent = S.tasks.some((t) => FINAL.includes(t.status)) ? 'Lanjut' : 'Mulai';
+    $('u-pause').disabled = !running;
+    $('u-retry').disabled = running || !c('gagal');
+    ['u-tahun', 'u-kelas', 'u-mbg', 'u-vita', 'u-delay', 'u-file', 'u-tpl'].forEach((id) => { $(id).disabled = running || (id === 'u-tpl' && !n); });
+    $('u-bulan').querySelectorAll('input').forEach((i) => { i.disabled = running; });
+    $('u-jadwal').querySelectorAll('input').forEach((i) => { i.disabled = running; });
+  }
+
+  /* ---------- file hasil ukur ---------- */
+  $('u-file').addEventListener('change', async (e) => {
+    const f = e.target.files[0]; e.target.value = '';
+    if (!f) return;
+    const st = $('u-status');
+    try {
+      const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
+      const { entries, notes } = C.readUkurFile(XLSX, wb);
+      if (!entries.length) { st.className = 'notice err'; st.textContent = 'Tidak ada hasil ukur terbaca. ' + (notes.join(' ') || 'Butuh kolom NIK atau Nama, dan kolom BB/TB.'); return; }
+      const res = C.matchUkur(S.queue, entries);
+      await save({ queue: S.queue });
+      S.note = res.matched + ' hasil ukur dicocokkan dengan data balita' + (res.unmatched.length ? ', ' + res.unmatched.length + ' tidak cocok.' : '.');
+      const d = $('u-unm');
+      d.hidden = !res.unmatched.length;
+      $('u-unm-list').innerHTML = res.unmatched.slice(0, 80).map((x) => '<div>' + esc(x) + '</div>').join('');
+      await rebuild(); render();
+    } catch (err) { S.note = null; st.className = 'notice err'; st.textContent = 'File tidak bisa dibaca: ' + err.message; }
+  });
+  $('u-tpl').addEventListener('click', () => {
+    const wb = C.buildUkurTemplate(XLSX, S.queue, S.cfg.bulan.slice().sort((a, b) => a - b));
+    XLSX.writeFile(wb, 'Hasil_ukur_template.xlsx');
+  });
+
+  /* ---------- jalankan ---------- */
+  async function goTo() {
+    const tabs = await chrome.tabs.query({ url: 'https://sigizikesga.kemkes.go.id/*' });
+    const t = tabs.find((x) => x.active) || tabs[0];
+    if (t) await chrome.tabs.update(t.id, { url: DAFTAR, active: true });
+    else await chrome.tabs.create({ url: DAFTAR });
+  }
+  $('u-start').addEventListener('click', async () => {
+    S.tasks.forEach((t) => { if (t.status === 'mengisi') t.status = 'menunggu'; });
+    await save({ ukurTasks: S.tasks, ukurCfg: S.cfg });
+    const nav = goTo();
+    await save({ run2: { state: 'running', msg: '' } });
+    await nav;
+  });
+  $('u-pause').addEventListener('click', () => save({ run2: { state: 'paused', msg: 'Dijeda. Klik Lanjut untuk meneruskan.' } }));
+  $('u-retry').addEventListener('click', async () => {
+    S.tasks.forEach((t) => { if (t.status === 'gagal') { t.status = 'menunggu'; t.pesan = ''; } });
+    await save({ ukurTasks: S.tasks, run2: { state: 'paused', msg: 'Pengukuran yang gagal dikembalikan ke antrean. Klik Lanjut.' } });
+  });
+
+  load();
+})();

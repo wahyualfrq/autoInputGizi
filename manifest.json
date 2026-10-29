@@ -1,24 +1,52 @@
 {
   "manifest_version": 3,
   "name": "Auto Input Balita - Sigizi Kesga",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "description": "Membersihkan Excel posyandu dan mengisi form Tambah Balita di Sigizi Kesga secara otomatis. Data diproses lokal di browser.",
   "minimum_chrome_version": "114",
-  "permissions": ["storage", "sidePanel"],
-  "host_permissions": ["https://sigizikesga.kemkes.go.id/*"],
-  "background": { "service_worker": "background.js" },
-  "side_panel": { "default_path": "sidepanel/sidepanel.html" },
-  "action": { "default_title": "Auto Input Balita" },
+  "permissions": [
+    "storage",
+    "sidePanel"
+  ],
+  "host_permissions": [
+    "https://sigizikesga.kemkes.go.id/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "side_panel": {
+    "default_path": "sidepanel/sidepanel.html"
+  },
+  "action": {
+    "default_title": "Auto Input Balita"
+  },
   "content_scripts": [
     {
-      "matches": ["https://sigizikesga.kemkes.go.id/ppgbm/*"],
-      "js": ["content/bridge.js"],
+      "matches": [
+        "https://sigizikesga.kemkes.go.id/ppgbm/*"
+      ],
+      "js": [
+        "content/bridge.js"
+      ],
       "run_at": "document_start",
       "world": "MAIN"
     },
     {
-      "matches": ["https://sigizikesga.kemkes.go.id/ppgbm/*"],
-      "js": ["content/content.js"],
+      "matches": [
+        "https://sigizikesga.kemkes.go.id/ppgbm/*"
+      ],
+      "js": [
+        "content/content.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://sigizikesga.kemkes.go.id/ppgbm/*"
+      ],
+      "js": [
+        "content/ukur.js"
+      ],
       "run_at": "document_idle"
     }
   ]
