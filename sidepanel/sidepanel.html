@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Auto Input Balita</title>
+  <link rel="stylesheet" href="sidepanel.css">
+</head>
+<body>
+  <header>
+    <h1>Auto Input Balita <small id="ver" class="muted"></small></h1>
+    <p>Sigizi Kesga · data diproses di komputer ini, tidak dikirim ke server mana pun.</p>
+  <div id="ver-warn" class="notice err small" hidden></div>
+  </header>
+
+  <section class="card" id="card-file">
+    <h2><span class="step">1</span> Data Excel</h2>
+    <div class="row">
+      <label class="btn primary" for="file">Pilih file (Excel / Word / PDF)</label>
+      <input id="file" type="file" accept=".xlsx,.xls,.docx,.pdf" hidden>
+      <span id="file-name" class="muted">belum ada file</span>
+    </div>
+    <div class="row">
+      <label for="refdate" class="muted">Tanggal acuan usia</label>
+      <input id="refdate" type="date" value="2026-08-31">
+    </div>
+    <div id="summary" class="muted">Pilih file Excel, Word (.docx), atau PDF berisi data balita. Semua sheet/halaman dicek dan digabung jadi satu.</div>
+    <div class="row">
+      <button id="btn-export" class="btn" disabled>Unduh Excel bersih</button>
+      <button id="btn-clear" class="btn ghost" disabled>Hapus data</button>
+    </div>
+  </section>
+
+  <section class="card" id="card-set">
+    <h2><span class="step">2</span> Pengaturan</h2>
+    <label class="field">Desa / Kelurahan *
+      <select id="desa">
+        <option value="">— pilih —</option>
+        <option value="1671070003">SAKO</option>
+        <option value="1671070007">SAKO BARU</option>
+      </select>
+    </label>
+    <label class="field">Posyandu
+      <div class="row">
+        <select id="posy" class="grow"><option value="">— kosongkan —</option></select>
+        <button id="btn-posy" class="btn">Muat daftar</button>
+      </div>
+      <small class="muted" id="posy-hint">Buka halaman Tambah Balita di Chrome, pilih desa, lalu klik Muat daftar.</small>
+    </label>
+    <label class="check"><input type="checkbox" id="isirt" checked> Isi kolom RT dari nama sheet</label>
+    <div class="field">Nilai bawaan kolom wajib lain
+      <label class="check"><input type="checkbox" id="isidef" checked> Isi otomatis untuk <b>semua</b> anak</label>
+      <div class="defgrid">
+        <label>Usia kehamilan (minggu)<input id="d-usia" type="text" inputmode="decimal" value="34"></label>
+        <label>Berat lahir (kg)<input id="d-bb" type="text" inputmode="decimal" value="3.0"></label>
+        <label>Panjang lahir (cm)<input id="d-pb" type="text" inputmode="decimal" value="50"></label>
+        <label>Lingkar kepala (cm)<input id="d-lk" type="text" inputmode="decimal" value="33"></label>
+      </div>
+      <small class="muted">Angka yang sama ikut tersimpan ke setiap anak. Kolom lain yang tidak ada di Excel (Anak ke, No KK, NIK/HP orang tua) dibiarkan kosong.</small>
+    </div>
+    <div class="field">Kolom wajib lain yang masih kosong
+      <label class="check"><input type="checkbox" id="isixxx" checked> Isi dengan teks pengisi:
+        <input id="d-xxx" type="text" value="xxxxxxxxx" style="width:9em"></label>
+      <label class="check">Anak ke berapa (angka 1–20)
+        <input id="d-anak" type="number" min="1" max="20" placeholder="kosong" style="width:6em"></label>
+      <small class="muted">Berlaku untuk Nomor KK, NIK/HP orang tua, serta nama orang tua/alamat yang kosong di Excel. Kolom Anak ke hanya menerima angka, jadi tidak bisa diisi huruf: kosongkan bila tidak mau diisi.</small>
+    </div>
+    <div class="field">Mode
+      <label class="check"><input type="radio" name="mode" value="semi"> <b>Semi-otomatis</b> — terisi otomatis, Anda klik Simpan (muncul banner)</label>
+      <label class="check"><input type="radio" name="mode" value="auto" id="mode-auto" checked> <b>Otomatis penuh</b> — langsung terisi dan tersimpan, tanpa banner <span id="auto-hint" class="muted"></span></label>
+    </div>
+    <label class="field">Jeda antar data (ms)
+      <input id="delay" type="number" min="500" step="250" value="1500">
+    </label>
+  </section>
+
+  <section class="card" id="card-run">
+    <h2><span class="step">3</span> Jalankan</h2>
+    <div id="run-msg" class="notice" hidden></div>
+    <div class="progress"><div id="bar"></div></div>
+    <div id="counts" class="muted">—</div>
+    <div class="row">
+      <button id="btn-start" class="btn primary" disabled>Mulai</button>
+      <button id="btn-pause" class="btn" disabled>Jeda</button>
+      <button id="btn-retry" class="btn ghost" disabled>Ulangi yang gagal</button>
+    </div>
+    <small class="muted">Login ke Sigizi dilakukan manual di Chrome. Ekstensi tidak menyimpan kata sandi.</small>
+  </section>
+
+  <section class="card" id="card-list">
+    <h2>Daftar balita <span id="list-count" class="muted"></span></h2>
+    <div class="tablewrap"><table id="tbl"><thead><tr>
+      <th title="Ikut diinput">✓</th><th>Nama</th><th>RT</th><th>Tgl Lahir</th><th>L/P</th><th>Data</th><th>Input</th>
+    </tr></thead><tbody></tbody></table></div>
+  </section>
+
+  <!-- Popup 1: ringkasan data kosong -->
+  <dialog id="dlg-summary">
+    <h3>Ringkasan data Excel</h3>
+    <div id="dlg-summary-body"></div>
+    <details id="dlg-summary-list"><summary>Lihat baris yang bermasalah</summary><div id="dlg-summary-rows"></div></details>
+    <label class="check"><input type="checkbox" id="skip-old"> Lewati anak yang usianya ≥ 60 bulan</label>
+    <p class="muted small">Yang kosong tetap dibiarkan kosong. NIK kosong atau tidak valid: kotak "belum punya NIK" dicentang, angkanya tidak ditebak.</p>
+    <div class="dlg-actions">
+      <button class="btn ghost" data-act="cancel">Batal</button>
+      <button class="btn" data-act="export">Unduh Excel bersih</button>
+      <button class="btn" data-act="complete">Hanya yang lengkap</button>
+      <button class="btn primary" data-act="all">Input semua</button>
+    </div>
+  </dialog>
+
+  <!-- Popup 2: jenis kelamin yang belum ada -->
+  <dialog id="dlg-gender">
+    <h3>Jenis kelamin belum ada</h3>
+    <p class="muted small">Hanya anak yang jenis kelaminnya belum ada di file. Kolom <i>Saran NIK</i> dibaca dari tanggal di dalam NIK (tanggal + 40 = perempuan) dan sudah terpilih; periksa sebelum menyimpan. Baris tanpa pilihan tidak akan diinput.</p>
+    <div id="gender-info" class="notice small" hidden></div>
+    <div class="tablewrap gender-wrap"><table class="gtable"><thead><tr><th>#</th><th>Nama</th><th>RT</th><th>Tgl Lahir</th><th>Saran NIK</th><th>L</th><th>P</th></tr></thead><tbody id="gender-rows"></tbody></table></div>
+    <div class="dlg-actions">
+      <button class="btn ghost" data-act="cancel">Batal</button>
+      <button class="btn" data-act="accept">Terima semua saran NIK</button>
+      <button class="btn primary" data-act="save">Simpan pilihan</button>
+    </div>
+  </dialog>
+
+  <script src="../lib/xlsx.full.min.js"></script>
+  <script src="../lib/jszip.min.js"></script>
+  <script src="../lib/pdf.min.js"></script>
+  <script src="../core/clean.js"></script>
+  <script src="../core/readers.js"></script>
+  <script src="sidepanel.js"></script>
+</body>
+</html>
