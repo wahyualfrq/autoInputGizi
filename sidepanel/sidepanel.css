@@ -36,7 +36,9 @@ select, input[type=number], input[type=date] { padding: 6px 8px; border: 1px sol
 table { border-collapse: collapse; width: 100%; font-size: 12px; }
 th, td { padding: 4px 6px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
 th { position: sticky; top: 0; background: var(--card); }
+[hidden] { display: none !important; }
 td.nama { white-space: normal; min-width: 110px; }
+td.nik { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .chip { display: inline-block; padding: 1px 7px; border-radius: 10px; font-size: 11px; font-weight: 600; border: 1px solid currentColor; }
 .chip.ok { color: var(--green); } .chip.warn { color: var(--amber); } .chip.bad { color: var(--red); }
 .chip.info { color: var(--blue); } .chip.mute { color: var(--muted); }

@@ -3,6 +3,9 @@
   'use strict';
   const $ = (id) => document.getElementById(id);
   if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = '../lib/pdf.worker.min.js';
+  /* Pengaturan yang disembunyikan dari panel: selalu bawaan, tidak ikut nilai lama di browser. */
+  const TETAP = ['isiRT', 'mode', 'isiDefault', 'usiaHamil', 'bb', 'pb', 'lk', 'isiXxx', 'xxx', 'anakKe', 'noKK', 'nikOrtu', 'hpOrtu'];
+  const gabung = (tersimpan) => { const o = Object.assign({}, DEF, tersimpan || {}); TETAP.forEach((k) => { o[k] = DEF[k]; }); return o; };
   const BARU = 'https://sigizikesga.kemkes.go.id/ppgbm/index.php/Balita/baru.html';
   const MIN_UJI = 3; // jumlah data terkirim di mode semi sebelum mode otomatis penuh dibuka
   const DEF = { desa: '1671070003', posy: '', posyList: [], mode: 'auto', delay: 1500, isiRT: true, refDate: '2026-08-31',
@@ -36,7 +39,7 @@
     S.queue = r.queue || [];
     S.log = r.log || [];
     S.meta = r.meta || null;
-    S.settings = Object.assign({}, DEF, r.settings || {});
+    S.settings = gabung(r.settings);
     if (S.settings.cfgV !== 3) { S.settings.cfgV = 3; if (!S.settings.desa) S.settings.desa = '1671070003'; S.settings.isiXxx = true; S.settings.isiDefault = true; S.settings.mode = 'auto'; await chrome.storage.local.set({ settings: S.settings }); }
     S.run = r.run || { state: 'idle', msg: '' };
     render();
@@ -44,7 +47,7 @@
   chrome.storage.onChanged.addListener((ch, area) => {
     if (area !== 'local') return;
     for (const k of Object.keys(ch)) {
-      if (k === 'settings') S.settings = Object.assign({}, DEF, ch[k].newValue || {});
+      if (k === 'settings') S.settings = gabung(ch[k].newValue);
       else S[k] = ch[k].newValue === undefined ? (k === 'queue' || k === 'log' ? [] : null) : ch[k].newValue;
     }
     if (!S.run) S.run = { state: 'idle', msg: '' };
@@ -126,7 +129,7 @@
       const canToggle = !running && r.nama && r.tl && r.jk && !DONE.includes(r.statusInput);
       const tip = (r.cek || []).concat((r.kosong || []).length ? ['Kosong: ' + r.kosong.join(', ')] : []).join('; ');
       return '<tr><td><input type="checkbox" data-i="' + i + '" ' + (r.include ? 'checked' : '') + (canToggle ? '' : ' disabled') + '></td>' +
-        '<td class="nama">' + esc(r.nama) + '</td><td>' + esc(r.rt) + '</td><td>' + esc(r.tl) + '</td><td>' + esc(r.jk || '?') + '</td>' +
+        '<td class="nama">' + esc(r.nama) + '</td><td class="nik' + (r.nikStatus === 'ok' ? '' : ' muted') + '">' + (r.nik ? esc(r.nik) : '—') + '</td><td>' + esc(r.tl) + '</td><td>' + esc(r.jk || '?') + '</td>' +
         '<td><span class="chip ' + q + '" title="' + esc(tip) + '">' + esc(r.kualitas) + '</span></td>' +
         '<td><span class="chip ' + si + '" title="' + esc(r.pesan || '') + '">' + esc(r.statusInput || '') + '</span></td></tr>';
     }).join('');

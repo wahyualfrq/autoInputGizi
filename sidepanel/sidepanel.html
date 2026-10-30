@@ -8,6 +8,12 @@
 </head>
 <body>
 
+  <header>
+    <h1>Auto Input Balita <small id="ver" class="muted"></small></h1>
+    <p>Sigizi Kesga · data diproses di komputer ini, tidak dikirim ke server mana pun.</p>
+    <div id="ver-warn" class="notice err small" hidden></div>
+  </header>
+
   <nav class="seg" role="tablist" aria-label="Pilih fitur">
     <button id="tab-input" class="seg-btn on" role="tab" aria-selected="true"><b>Input Balita</b><span>tambah data anak</span></button>
     <button id="tab-ukur" class="seg-btn" role="tab" aria-selected="false"><b>Tambah Pengukuran</b><span>BB / TB tiap bulan</span></button>
@@ -48,8 +54,9 @@
       </div>
       <small class="muted" id="posy-hint">Kosong = otomatis: nama posyandu dibaca dari header/judul/nama sheet/nama file, dicari di SAKO lalu SAKO BARU. Pilih manual hanya bila ingin memaksa satu posyandu.</small>
     </label>
-    <label class="check"><input type="checkbox" id="isirt" checked> Isi kolom RT dari nama sheet</label>
-    <div class="field">Nilai bawaan kolom wajib lain
+    <label class="check" hidden><input type="checkbox" id="isirt" checked> Isi kolom RT dari nama sheet</label>
+    <small class="muted" hidden>Kolom wajib lain (usia kehamilan, berat/panjang lahir, lingkar kepala, nomor KK, NIK/HP orang tua, anak ke) diisi otomatis dengan nilai bawaan.</small>
+    <div class="field" hidden>Nilai bawaan kolom wajib lain
       <label class="check"><input type="checkbox" id="isidef" checked> Isi otomatis untuk <b>semua</b> anak</label>
       <div class="defgrid">
         <label>Usia kehamilan (minggu)<input id="d-usia" type="text" inputmode="decimal" value="34"></label>
@@ -59,14 +66,14 @@
       </div>
       <small class="muted">Angka yang sama ikut tersimpan ke setiap anak. Kolom lain yang tidak ada di Excel (Anak ke, No KK, NIK/HP orang tua) dibiarkan kosong.</small>
     </div>
-    <div class="field">Kolom wajib lain yang masih kosong
+    <div class="field" hidden>Kolom wajib lain yang masih kosong
       <label class="check"><input type="checkbox" id="isixxx" checked> Isi dengan teks pengisi:
         <input id="d-xxx" type="text" value="xxxxxxxxx" style="width:9em"></label>
       <label class="check">Anak ke berapa (angka 1–20)
         <input id="d-anak" type="number" min="1" max="20" placeholder="kosong" style="width:6em"></label>
       <small class="muted">Berlaku untuk Nomor KK, NIK/HP orang tua, serta nama orang tua/alamat yang kosong di Excel. Kolom Anak ke hanya menerima angka, jadi tidak bisa diisi huruf: kosongkan bila tidak mau diisi.</small>
     </div>
-    <div class="field">Mode
+    <div class="field" hidden>Mode
       <label class="check"><input type="radio" name="mode" value="semi"> <b>Semi-otomatis</b> — terisi otomatis, Anda klik Simpan (muncul banner)</label>
       <label class="check"><input type="radio" name="mode" value="auto" id="mode-auto" checked> <b>Otomatis penuh</b> — langsung terisi dan tersimpan, tanpa banner <span id="auto-hint" class="muted"></span></label>
     </div>
@@ -91,16 +98,24 @@
   <section class="card" id="card-list">
     <h2>Daftar balita <span id="list-count" class="muted"></span></h2>
     <div class="tablewrap"><table id="tbl"><thead><tr>
-      <th title="Ikut diinput">✓</th><th>Nama</th><th>RT</th><th>Tgl Lahir</th><th>L/P</th><th>Data</th><th>Input</th>
+      <th title="Ikut diinput">✓</th><th>Nama</th><th>NIK</th><th>Tgl Lahir</th><th>L/P</th><th>Data</th><th>Input</th>
     </tr></thead><tbody></tbody></table></div>
   </section>
   </div>
 
   <div id="view-ukur" hidden>
-    <section class="card" id="u-card-data">
+    <div id="u-warn" class="notice err" hidden></div>
+    <section class="card" id="u-card-data" hidden>
       <h2><span class="step">1</span> Hasil ukur</h2>
       <div id="u-status" class="notice">Belum ada data balita. Pilih file di kartu "Data balita" di atas.</div>
-      <p class="muted small">Berat dan tinggi badan <b>hanya</b> diambil dari hasil timbang dan ukur yang Anda isi di Excel. Anak tanpa hasil ukur dilewati, tidak diisi apa pun.</p>
+      <p class="muted small">Hasil timbang dan ukur dari Excel dipakai lebih dulu. Bulan yang kosong bisa diisi dari <b>data acuan</b>: dipilih acak dari anak dengan tahun lahir yang sama, dan BB/TB dijaga naik sedikit dari bulan sebelumnya (Agu → Sep → Okt).</p>
+      <label class="inline"><input type="checkbox" id="u-acuan-on" checked> Isi BB/TB yang kosong dari data acuan</label>
+      <div id="u-acuan-st" class="notice small">Memuat data acuan…</div>
+      <div class="row">
+        <button id="u-reroll" class="btn">Acak ulang</button>
+        <label class="btn" for="u-acuan-file">Pilih file acuan</label>
+        <input id="u-acuan-file" type="file" accept=".xlsx,.xls" hidden>
+      </div>
       <div class="row">
         <button id="u-tpl" class="btn" disabled>Unduh template hasil ukur</button>
         <label class="btn primary" for="u-file" id="u-file-lbl">Pilih file hasil ukur</label>
@@ -111,12 +126,13 @@
     </section>
 
     <section class="card" id="u-card-set">
-      <h2><span class="step">2</span> Jadwal dan isian</h2>
+      <h2><span class="step">1</span> Jadwal dan isian</h2>
+      <div id="u-posy" class="notice small"></div>
       <div class="field">Bulan yang diinput
         <div class="chips" id="u-bulan"></div>
         <label class="inline">Tahun <input id="u-tahun" type="number" min="2020" max="2100" value="2026" style="width:5.5em"></label>
       </div>
-      <div class="field">Jadwal posyandu <small class="muted">tanggal ukur tiap bulan · jatuh di hari Minggu otomatis jadi Senin</small>
+      <div class="field" id="u-jadwal-box" hidden>Jadwal posyandu <small class="muted">Isi tanggal posyandu yang belum terisi otomatis (warna kuning).</small>
         <div id="u-jadwal" class="jadwal"></div>
       </div>
       <div class="defgrid">
@@ -133,7 +149,7 @@
     </section>
 
     <section class="card" id="u-card-prev">
-      <h2><span class="step">3</span> Pratinjau <span id="u-count" class="muted"></span></h2>
+      <h2><span class="step">2</span> Pratinjau <span id="u-count" class="muted"></span></h2>
       <div class="tablewrap"><table id="u-tbl"><thead><tr>
         <th>Nama</th><th>Posyandu</th><th>Tgl ukur</th><th>BB</th><th>TB</th><th>Cara</th><th>Vit A</th><th>Status</th>
       </tr></thead><tbody></tbody></table></div>
@@ -141,7 +157,7 @@
     </section>
 
     <section class="card" id="u-card-run">
-      <h2><span class="step">4</span> Jalankan</h2>
+      <h2><span class="step">3</span> Jalankan</h2>
       <div id="u-run-msg" class="notice" hidden></div>
       <div class="progress"><div id="u-bar"></div></div>
       <div id="u-counts" class="muted">—</div>
