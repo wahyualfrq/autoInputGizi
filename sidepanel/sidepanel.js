@@ -82,7 +82,7 @@
     $('file-name').textContent = S.meta ? S.meta.fileName : 'belum ada file';
     $('summary').innerHTML = total
       ? '<b>' + total + '</b> balita terbaca · akan diinput <b>' + incl + '</b> · dilewati ' + skipped
-      : 'Pilih file Excel posyandu (atau file hasil cleaning sebelumnya).';
+      : 'Pilih file Excel posyandu atau hasil clean sebelumnya.';
     $('btn-export').disabled = !total;
     $('btn-clear').disabled = !total || running;
     $('file').disabled = running;

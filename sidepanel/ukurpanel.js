@@ -172,13 +172,13 @@
     const n = S.queue.length;
     const adaUkur = S.queue.filter((r) => r.ukur && Object.values(r.ukur).some((u) => u && u.bb != null)).length;
     const st = $('u-status');
-    if (!n) { st.className = 'notice'; st.textContent = 'Belum ada data balita. Pilih file di kartu "Data balita" di atas.'; }
+    if (!n) { st.className = 'notice'; st.textContent = 'Belum ada data balita. Pilih file di atas.'; }
     else {
       st.className = 'notice ' + (adaUkur ? 'ok' : '');
-      st.innerHTML = '<b>' + n + '</b> balita dimuat · <b>' + adaUkur + '</b> sudah punya hasil ukur' + (adaUkur ? '' : ' (belum ada). Unduh template, isi BB/TB setelah mengukur, lalu pilih filenya di sini.') + (S.note ? '<br>' + esc(S.note) : '');
+      st.innerHTML = '<b>' + n + '</b> balita dimuat · <b>' + adaUkur + '</b> sudah punya hasil ukur' + (adaUkur ? '' : ' (belum ada). Unduh template, isi BB/TB, lalu pilih filenya.') + (S.note ? '<br>' + esc(S.note) : '');
     }
     $('u-tpl').disabled = !n;
-    const warn = !n ? 'Belum ada data balita. Pilih file di kartu "Data balita" di atas.' : (S.cfg.acuanOn && !S.acuan.length ? S.acuanMsg : '');
+    const warn = !n ? 'Belum ada data balita. Pilih file di atas.' : (S.cfg.acuanOn && !S.acuan.length ? S.acuanMsg : '');
     $('u-warn').hidden = !warn;
     $('u-warn').textContent = warn;
     $('u-acuan-on').checked = !!S.cfg.acuanOn;

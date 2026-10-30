@@ -8,30 +8,31 @@
 </head>
 <body>
 
+  <div class="top">
   <header>
-    <h1>Auto Input Sigizi <small id="ver" class="muted"></small></h1>
-    <p>Data diproses di komputer ini dan tidak dikirim ke server mana pun.</p>
+    <h1>NORTHVOWS Dev<small id="ver" hidden></small></h1>
     <div id="ver-warn" class="notice err small" hidden></div>
   </header>
 
   <nav class="seg" role="tablist" aria-label="Pilih fitur">
-    <button id="tab-input" class="seg-btn on" role="tab" aria-selected="true"><b>Input Balita</b><span>tambah data anak</span></button>
-    <button id="tab-ukur" class="seg-btn" role="tab" aria-selected="false"><b>Tambah Pengukuran</b><span>BB / TB tiap bulan</span></button>
+    <button id="tab-input" class="seg-btn on" role="tab" aria-selected="true"><b>Input Balita</b></button>
+    <button id="tab-ukur" class="seg-btn" role="tab" aria-selected="false"><b>Tambah Pengukuran</b></button>
   </nav>
+  </div>
 
   <section class="card" id="card-file">
-    <h2>Data balita <small class="muted">dipakai oleh kedua fitur · tersimpan di browser</small></h2>
+    <h2>Data balita</h2>
     <div class="row">
-      <label class="btn primary" for="file">Pilih file (Excel / Word / PDF)</label>
+      <label class="btn primary" for="file">Pilih file</label>
       <input id="file" type="file" accept=".xlsx,.xls,.docx,.pdf" hidden>
       <span id="file-name" class="muted">belum ada file</span>
     </div>
     <div class="row">
-      <label for="refdate" class="muted">Anak lahir mulai tanggal</label>
+      <label for="refdate" class="muted">Lahir mulai</label>
       <input id="refdate" type="date" value="2022-01-01">
-      <small class="muted">Anak yang lahir pada atau setelah tanggal ini diambil; yang lebih lama dilewati. Ubah lalu muat ulang file.</small>
+      <small class="muted">Yang lahir sebelum tanggal ini dilewati. Muat ulang file setelah mengubahnya.</small>
     </div>
-    <div id="summary" class="muted">Pilih file Excel, Word (.docx), atau PDF berisi data balita. Semua sheet/halaman dicek dan digabung jadi satu.</div>
+    <div id="summary" class="muted">Excel, Word, atau PDF. Semua sheet dibaca dan digabung.</div>
     <div class="row">
       <button id="btn-export" class="btn" disabled>Unduh Excel bersih</button>
       <button id="btn-clear" class="btn ghost" disabled>Hapus data</button>
@@ -41,7 +42,7 @@
   <div id="view-input">
   <section class="card" id="card-set">
     <h2><span class="step">1</span> Pengaturan</h2>
-    <label class="field">Desa / Kelurahan *
+    <label class="field">Desa / Kelurahan
       <select id="desa">
         <option value="">— pilih —</option>
         <option value="1671070003">SAKO</option>
@@ -53,7 +54,7 @@
         <select id="posy" class="grow"><option value="">— otomatis dari data —</option></select>
         <button id="btn-posy" class="btn">Muat daftar</button>
       </div>
-      <small class="muted" id="posy-hint">Kosong = otomatis: nama posyandu dibaca dari header/judul/nama sheet/nama file, dicari di SAKO lalu SAKO BARU. Pilih manual hanya bila ingin memaksa satu posyandu.</small>
+      <small class="muted" id="posy-hint">Kosong = dibaca otomatis dari file.</small>
     </label>
     <label class="check" hidden><input type="checkbox" id="isirt" checked> Isi kolom RT dari nama sheet</label>
     <small class="muted" hidden>Kolom wajib lain (usia kehamilan, berat/panjang lahir, lingkar kepala, nomor KK, NIK/HP orang tua, anak ke) diisi otomatis dengan nilai bawaan.</small>
@@ -93,7 +94,7 @@
       <button id="btn-pause" class="btn" disabled>Jeda</button>
       <button id="btn-retry" class="btn ghost" disabled>Ulangi yang gagal</button>
     </div>
-    <small class="muted">Login ke Sigizi dilakukan manual di Chrome. Ekstensi tidak menyimpan kata sandi.</small>
+    <small class="muted">Login ke Sigizi manual di Chrome.</small>
   </section>
 
   <section class="card" id="card-list">
@@ -110,8 +111,8 @@
     <section class="card" id="u-card-data" hidden>
       <h2><span class="step">1</span> Hasil ukur</h2>
       <div id="u-status" class="notice">Belum ada data balita. Pilih file di kartu "Data balita" di atas.</div>
-      <p class="muted small">Hasil timbang dan ukur dari Excel dipakai lebih dulu. Bulan yang kosong bisa diisi dari <b>data acuan</b>: dipilih acak dari anak dengan tahun lahir yang sama, dan BB/TB dijaga naik sedikit dari bulan sebelumnya (Agu → Sep → Okt).</p>
-      <label class="inline"><input type="checkbox" id="u-acuan-on" checked> Isi BB/TB yang kosong dari data acuan</label>
+      
+      <label class="inline"><input type="checkbox" id="u-acuan-on" checked> Isi BB/TB kosong dari data acuan</label>
       <div id="u-acuan-st" class="notice small">Memuat data acuan…</div>
       <div class="row">
         <button id="u-reroll" class="btn">Acak ulang</button>
@@ -123,8 +124,8 @@
         <label class="btn primary" for="u-file" id="u-file-lbl">Pilih file hasil ukur</label>
         <input id="u-file" type="file" accept=".xlsx,.xls" hidden>
       </div>
-      <small class="muted">Template berisi satu baris per anak (NIK, nama, tgl lahir) dengan kolom BB dan TB tiap bulan. Isi setelah mengukur, simpan, lalu pilih kembali di sini. Kolom BB/TB di file balita juga ikut terbaca.</small>
-      <details id="u-unm" hidden><summary class="small">Baris yang tidak cocok dengan data balita</summary><div id="u-unm-list" class="small"></div></details>
+      <small class="muted">Satu baris per anak, kolom BB dan TB tiap bulan.</small>
+      <details id="u-unm" hidden><summary class="small">Baris tidak cocok dengan data balita</summary><div id="u-unm-list" class="small"></div></details>
     </section>
 
     <section class="card" id="u-card-set">
@@ -134,7 +135,7 @@
         <div class="chips" id="u-bulan"></div>
         <label class="inline">Tahun <input id="u-tahun" type="number" min="2020" max="2100" value="2026" style="width:5.5em"></label>
       </div>
-      <div class="field" id="u-jadwal-box" hidden>Jadwal posyandu <small class="muted">Isi tanggal posyandu yang belum terisi otomatis (warna kuning).</small>
+      <div class="field" id="u-jadwal-box" hidden>Jadwal posyandu <small class="muted">Isi yang berwarna kuning.</small>
         <div id="u-jadwal" class="jadwal"></div>
       </div>
       <div class="defgrid">
@@ -147,7 +148,7 @@
         <label>Jeda antar data (ms)
           <input id="u-delay" type="number" min="500" step="250" value="1500"></label>
       </div>
-      <small class="muted">Kelas ibu dan MBG berlaku untuk semua anak: isi sesuai kenyataan. Cara ukur otomatis: usia ≥ 24 bulan = berdiri, di bawahnya = terlentang. Vitamin A "Ya" hanya di bulan yang Anda tulis dan untuk anak ≥ 6 bulan. Pitting edema dibiarkan bawaan.</small>
+      <small class="muted">Berlaku untuk semua anak. Cara ukur: ≥ 24 bulan berdiri, di bawahnya terlentang. Vitamin A hanya untuk anak ≥ 6 bulan.</small>
     </section>
 
     <section class="card" id="u-card-prev">
@@ -169,7 +170,7 @@
         <button id="u-pause" class="btn" disabled>Jeda</button>
         <button id="u-retry" class="btn ghost" disabled>Ulangi yang gagal</button>
       </div>
-      <small class="muted">Login ke Sigizi manual di Chrome. Ekstensi membuka Daftar Balita, lalu menambah pengukuran satu per satu. Bulan yang sudah ada pengukurannya di halaman anak (diinput siapa pun, hari berapa pun) dilewati; bulan lain tetap diinput dengan BB/TB yang disambungkan agar naik sedikit.</small>
+      <small class="muted">Login ke Sigizi manual di Chrome. Bulan yang sudah ada pengukurannya dilewati.</small>
     </section>
   </div>
 
@@ -177,10 +178,10 @@
   <dialog id="dlg-summary">
     <h3>Ringkasan data Excel</h3>
     <div id="dlg-summary-body"></div>
-    <details id="dlg-summary-list"><summary>Lihat baris yang bermasalah</summary><div id="dlg-summary-rows"></div></details>
-    <label class="check"><input type="checkbox" id="skip-old"> Lewati anak yang usianya ≥ 60 bulan <span id="skip-old-n" class="muted"></span></label>
+    <details id="dlg-summary-list"><summary>Baris bermasalah</summary><div id="dlg-summary-rows"></div></details>
+    <label class="check"><input type="checkbox" id="skip-old"> Lewati anak ≥ 60 bulan <span id="skip-old-n" class="muted"></span></label>
     <p id="dup-note" class="notice small" hidden></p>
-    <p class="muted small">Yang kosong tetap dibiarkan kosong. NIK kosong atau tidak valid: kotak "belum punya NIK" dicentang, angkanya tidak ditebak.</p>
+    <p class="muted small">NIK kosong atau tidak valid dicentang "belum punya NIK".</p>
     <div class="dlg-actions">
       <button class="btn ghost" data-act="cancel">Batal</button>
       <button class="btn" data-act="export">Unduh Excel bersih</button>
@@ -192,7 +193,7 @@
   <!-- Popup 2: jenis kelamin yang belum ada -->
   <dialog id="dlg-gender">
     <h3>Jenis kelamin belum ada</h3>
-    <p class="muted small">Hanya anak yang jenis kelaminnya belum ada di file. Kolom <i>Saran NIK</i> dibaca dari tanggal di dalam NIK (tanggal + 40 = perempuan) dan sudah terpilih; periksa sebelum menyimpan. Baris tanpa pilihan tidak akan diinput.</p>
+    <p class="muted small">Saran dari NIK sudah terpilih (tanggal + 40 = perempuan). Periksa dulu. Yang belum dipilih tidak diinput.</p>
     <div id="gender-info" class="notice small" hidden></div>
     <div class="gcount" id="gender-count" aria-live="polite"></div>
     <div class="gcards" id="gender-rows"></div>
