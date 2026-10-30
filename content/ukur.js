@@ -179,6 +179,8 @@
     return { bb: r1(bb), tb: r1(tb), dari };
   }
 
+  const kunci = (t) => nrm(t.nama) + '|' + t.tl + '|' + String(t.tanggal || '').slice(3);
+
   /* ---------- hasil simpan (dibaca setelah halaman berpindah) ---------- */
   async function resolvePending() {
     const id = ss.get('gizi_u_pending');
@@ -193,6 +195,11 @@
     if (NEG.test(text) && !POS.test(text)) status = 'gagal';
     else if (POS.test(text) || (t && bulanSudahAda(t.tanggal))) status = 'berhasil';
     if (status !== 'gagal') ss.del('gizi_u_fails');
+    if (status !== 'gagal' && t && t.tl) {   // catat di riwayat: ini pengukuran yang kita input sendiri
+      const led = (await get('ukurLedger')) || {};
+      led[kunci(t)] = { tanggal: t.tanggal, waktu: Date.now() };
+      await set({ ukurLedger: led });
+    }
     await updateTask(id, { status, pesan: ((text || (status === 'berhasil' ? 'tanggal pengukuran tercatat di halaman anak' : 'tanpa pesan dari website')) + (t && t.catatan ? ' · ' + t.catatan : '')).slice(0, 300) });
     if (status === 'gagal' && (await stillRunning())) await pause('Website menolak pengukuran terakhir: ' + (text || '(tanpa pesan)') + '. Periksa lalu klik Lanjut.');
   }
@@ -281,7 +288,9 @@
     // 1. bulan ini sudah diukur (oleh petugas sebelumnya, atau sisa proses kita yang terputus)? lewati bulan itu saja, jangan dobel
     const sudah = bulanSudahAda(task.tanggal);
     if (sudah) {
-      await updateTask(task.id, { status: 'dilewati', pesan: 'bulan ini sudah ada pengukuran di halaman anak (' + sudah + ')' });
+      const led = (await get('ukurLedger')) || {};
+      const sumber = led[kunci(task)] ? 'sudah diinput lewat ekstensi ini' : 'sudah ada di website (data posyandu/petugas, bukan dari ekstensi ini)';
+      await updateTask(task.id, { status: 'dilewati', pesan: sumber + ': pengukuran ' + sudah });
       return 'lewat';
     }
     // 1b. bulan target lain sudah ada di halaman (mis. Agustus): BB/TB bulan ini disambungkan supaya tetap naik sedikit

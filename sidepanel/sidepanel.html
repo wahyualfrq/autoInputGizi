@@ -194,7 +194,8 @@
     <h3>Jenis kelamin belum ada</h3>
     <p class="muted small">Hanya anak yang jenis kelaminnya belum ada di file. Kolom <i>Saran NIK</i> dibaca dari tanggal di dalam NIK (tanggal + 40 = perempuan) dan sudah terpilih; periksa sebelum menyimpan. Baris tanpa pilihan tidak akan diinput.</p>
     <div id="gender-info" class="notice small" hidden></div>
-    <div class="tablewrap gender-wrap"><table class="gtable"><thead><tr><th>#</th><th>Nama</th><th>RT</th><th>Tgl Lahir</th><th>Saran NIK</th><th>L</th><th>P</th></tr></thead><tbody id="gender-rows"></tbody></table></div>
+    <div class="gcount" id="gender-count" aria-live="polite"></div>
+    <div class="gcards" id="gender-rows"></div>
     <div class="dlg-actions">
       <button class="btn ghost" data-act="cancel">Batal</button>
       <button class="btn" data-act="accept">Terima semua saran NIK</button>

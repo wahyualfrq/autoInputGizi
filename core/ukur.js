@@ -150,6 +150,11 @@
   function isiDariAcuan(acuan, tahunLahir, jk, bulanList, tetap, rng) {
     const hasil = {}, gagal = {};
     let pool = acuan.filter((a) => a.tahun === tahunLahir);
+    let tahunPakai = tahunLahir;
+    if (!pool.length && acuan.length) {   // tahun lahir anak tidak ada di data acuan: pakai tahun terdekat (anak seusia paling mirip)
+      tahunPakai = acuan.reduce((t, a) => (Math.abs(a.tahun - tahunLahir) < Math.abs(t - tahunLahir) ? a.tahun : t), acuan[0].tahun);
+      pool = acuan.filter((a) => a.tahun === tahunPakai);
+    }
     const sejenis = jk ? pool.filter((a) => a.jk === jk) : [];
     if (sejenis.length >= 5) pool = sejenis;
     let prev = null, src = null;
@@ -179,7 +184,7 @@
       hasil[b] = { bb: r1(v.bb), tb: r1(v.tb) };
       prev = hasil[b]; src = pick;
     });
-    return { hasil, gagal };
+    return { hasil, gagal, tahunPakai };
   }
 
   const fmt = (n) => (n == null ? '' : String(n));
@@ -203,9 +208,10 @@
       const hari = jadwal[pk];
       const asli = {};
       bulanList.forEach((b) => { const u = r.ukur && (r.ukur[String(b)] || (bulanList.length === 1 ? r.ukur.any : null)); if (u && u.bb != null) asli[b] = u; });
-      let acak = { hasil: {}, gagal: {} };
+      let lahir0 = null;
+      let acak = { hasil: {}, gagal: {}, tahunPakai: null };
       if (opt.acuan && opt.acuan.length) {
-        const lahir = parseDMY(r.tl);
+        const lahir = parseDMY(r.tl); lahir0 = lahir;
         if (lahir) acak = isiDariAcuan(opt.acuan, lahir.y, r.jk, bulanList, asli, rngDari(hashSeed(r.id + '|' + (r.nik || r.nama) + '|' + (opt.seed || 1))));
         else bulanList.forEach((b) => { if (!asli[b]) acak.gagal[b] = 'tanggal lahir tidak terbaca'; });
       }
@@ -229,6 +235,7 @@
           cara: usia != null && usia >= 24 ? '1' : '2',                       // 1 = berdiri (≥ 2 tahun), 2 = terlentang
           vita: vitaBulan.includes(b) && usia != null && usia >= 6 ? '1' : '0',  // hanya bulan vitamin A, dan anak ≥ 6 bulan
           kelas: opt.kelas || '', mbg: opt.mbg || '',
+          catatan: dariAcuan && acak.tahunPakai && lahir0 && acak.tahunPakai !== lahir0.y ? 'BB/TB acak dari data acuan tahun lahir ' + acak.tahunPakai + ' (acuan ' + lahir0.y + ' tidak ada)' : '',
           status: 'menunggu', pesan: '',
         });
       });
@@ -236,7 +243,9 @@
     return { tasks, lewat };
   }
 
-  const api = { JADWAL_AWAL, BULAN, normPosy, POSYANDU_DESA, cariPosyandu, cocokPosyandu, jadwalAwalUntuk, tanggalUkur, usiaBulan, cekKewajaran, parseAcuan, isiDariAcuan, buildTasks };
+  /** Kunci anak + bulan ukur (nama, tgl lahir, mm-yyyy) untuk riwayat input; tidak bergantung ID baris sehingga cocok walau file clean dimuat ulang. */
+  const kunciUkur = (t) => String(t.nama || '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim() + '|' + t.tl + '|' + String(t.tanggal || '').slice(3);
+  const api = { kunciUkur, JADWAL_AWAL, BULAN, normPosy, POSYANDU_DESA, cariPosyandu, cocokPosyandu, jadwalAwalUntuk, tanggalUkur, usiaBulan, cekKewajaran, parseAcuan, isiDariAcuan, buildTasks };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GiziUkur = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

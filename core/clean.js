@@ -408,7 +408,7 @@
         'nama': 'nama', 'l/p': 'jk', 'tgl lahir': 'tl', 'nik': 'nik', 'alamat': 'alamat',
         'nama orang tua': 'ortu', 'sumber l/p': 'jkSumber',
         'anak ke': 'x_anakKe', 'usia kehamilan (minggu)': 'x_usiaHamil', 'bb lahir (kg)': 'x_bb', 'pb lahir (cm)': 'x_pb', 'lk lahir (cm)': 'x_lk',
-        'no kk': 'x_noKK', 'nik orang tua': 'x_nikOrtu', 'hp orang tua': 'x_hpOrtu', 'rt': 'rt', 'rw': 'rw', 'posyandu': 'posyandu', 'sumber posyandu': 'posySumber', 'sheet asal': 'sheet', 'baris asal': 'baris',
+        'no kk': 'x_noKK', 'nik orang tua': 'x_nikOrtu', 'hp orang tua': 'x_hpOrtu', 'rt': 'rt', 'rw': 'rw', 'posyandu': 'posyandu', 'sumber posyandu': 'posySumber', 'status input': 'statusIn', 'pesan input': 'pesanIn', 'sheet asal': 'sheet', 'baris asal': 'baris',
       };
       for (let c = rng.s.c; c <= rng.e.c; c++) {
         const h = norm(cellValue(ws, rng.s.r, c, XLSX)).toLowerCase();
@@ -425,7 +425,7 @@
         records.push({
           sheet, baris: asText(g('baris')) || String(r + 1), rt: asText(g('rt')), rw: asText(g('rw')), posyandu: asText(g('posyandu')), posySumber: asText(g('posySumber')),
           nama, jk: g('jk'), tl: g('tl'), nik: g('nik'),
-          alamat: asText(g('alamat')), ortu: asText(g('ortu')), jkSumber: asText(g('jkSumber')), fromClean: true,
+          alamat: asText(g('alamat')), ortu: asText(g('ortu')), jkSumber: asText(g('jkSumber')), fromClean: true, statusImport: asText(g('statusIn')).toLowerCase(), pesanImport: asText(g('pesanIn')),
           extra: (() => { const e = {}; ['anakKe', 'usiaHamil', 'bb', 'pb', 'lk', 'noKK', 'nikOrtu', 'hpOrtu'].forEach((k) => { const v = asText(g('x_' + k)); if (v) e[k] = v; }); return Object.keys(e).length ? e : null; })(),
         });
         perSheet[sheet] = (perSheet[sheet] || 0) + 1;
@@ -555,6 +555,7 @@
         kosong: [], cek: (rec.catatan || []).slice(), digabung: rec.digabung || [],
         adaKolomJK: rec.hasCols ? !!rec.hasCols.jk : true,
         extraFile: rec.extra || null,
+        statusImport: rec.statusImport || '', pesanImport: rec.pesanImport || '',
         ukur: rec.ukurMap || ukurMapFromRaw(rec.ukurRaw),
       };
       const addLog = (kolom, dari, ke, alasan) =>

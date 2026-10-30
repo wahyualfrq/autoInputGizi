@@ -160,6 +160,9 @@
     const { tasks, lewat } = U.buildTasks(S.queue, { tahun: +S.cfg.tahun, bulan: S.cfg.bulan, jadwal: effJadwal(), kelas: S.cfg.kelas, mbg: S.cfg.mbg, vitaBulan: vita, acuan: S.cfg.acuanOn ? S.acuan : null, seed: S.cfg.seed });
     const old = new Map(S.tasks.map((t) => [t.id, t]));
     tasks.forEach((t) => { const o = old.get(t.id); if (o && FINAL.includes(o.status)) { t.status = o.status; t.pesan = o.pesan; if (o.url) t.url = o.url; t.bb = o.bb; t.tb = o.tb; t.sumber = o.sumber; } });
+    // riwayat pengukuran yang pernah diinput ekstensi ini (bertahan walau file diganti / data clean dimuat ulang): tidak perlu dicek ke website lagi
+    const led = (await chrome.storage.local.get('ukurLedger')).ukurLedger || {};
+    tasks.forEach((t) => { if (t.status === 'menunggu' && led[U.kunciUkur(t)]) { t.status = 'berhasil'; t.pesan = 'sudah diinput lewat ekstensi ini (' + led[U.kunciUkur(t)].tanggal + '); tidak dicek ulang'; } });
     S.tasks = tasks; S.lewat = lewat;
     await save({ ukurTasks: tasks });
   }

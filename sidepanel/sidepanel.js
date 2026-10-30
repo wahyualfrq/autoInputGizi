@@ -227,20 +227,49 @@
       else if (skipOld && r.cek.some((c) => /^Usia \d+ bulan/.test(c))) skip('Usia di luar balita');
     });
 
+    // file clean buatan kita yang sudah pernah diinput: baca kolom Status Input / Pesan Input
+    //   berhasil/terkirim → tetap selesai (tidak diinput lagi) · dilewati → tetap dilewati · gagal → tetap gagal (bisa "Ulangi yang gagal")
+    rows.forEach((r) => {
+      const s = r.statusImport;
+      if (!s || r.dupDari) return;
+      if (DONE.includes(s)) { r.include = true; r.layak = true; r.statusInput = s; r.pesan = r.pesanImport || ''; }
+      else if (s === 'gagal' && r.include) { r.statusInput = 'gagal'; r.pesan = r.pesanImport || ''; }
+      else if (s === 'dilewati' && r.include) {
+        // alasan yang turunan dari pengaturan/isi data (rentang lahir, usia, duplikat, kelengkapan, jenis kelamin) dihitung ulang, bukan dibaca dari file;
+        // hanya yang tidak bisa dihitung ulang (dikeluarkan manual, hasil dari website) yang tetap dilewati
+        if (/^(Lahir sebelum|Usia di luar|Duplikat dari|Nama atau tgl lahir|Tidak lengkap|Jenis kelamin belum)/i.test(r.pesanImport || '')) return;
+        r.include = false; r.layak = false; r.statusInput = 'dilewati'; r.pesan = r.pesanImport || 'Dilewati (dari file sebelumnya)';
+      }
+    });
+
     // --- popup 2: jenis kelamin yang belum ada ---
-    const needJK = rows.filter((r) => r.include && !r.jk);
+    const needJK = rows.filter((r) => r.include && !r.jk && !DONE.includes(r.statusInput));
     if (needJK.length) {
       const noCol = needJK.filter((r) => !r.adaKolomJK).length;
       const gi = $('gender-info');
       gi.hidden = false;
       gi.textContent = needJK.length + ' anak belum punya jenis kelamin' + (noCol ? ' (' + noCol + ' di antaranya dari sheet/tabel yang tidak punya kolom L/P)' : ' (kolom L/P ada tetapi kosong)') + '.';
       $('gender-rows').innerHTML = needJK.map((r, i) =>
-        '<tr class="grow-row"><td>' + (i + 1) + '</td><td class="who">' + esc(r.nama) + '</td><td>' + esc(r.rt) + '</td><td>' + esc(r.tl) + '</td><td>' + (r.jkSaran ? esc(r.jkSaran) : '<span class="muted">—</span>') + '</td>' +
-        '<td><label><input type="radio" name="g' + i + '" value="L" ' + (r.jkSaran === 'L' ? 'checked' : '') + '>L</label></td>' +
-        '<td><label><input type="radio" name="g' + i + '" value="P" ' + (r.jkSaran === 'P' ? 'checked' : '') + '>P</label></td></tr>').join('');
+        '<div class="gcard"><span class="gno">' + (i + 1) + '</span>' +
+        '<div class="gwho"><b>' + esc(r.nama) + '</b><small>' + (r.rt ? 'RT ' + esc(r.rt) + ' · ' : '') + 'Lahir ' + esc(r.tl) + ' · ' +
+        (r.jkSaran ? 'Saran NIK: <span class="gsaran">' + (r.jkSaran === 'L' ? 'Laki-laki' : 'Perempuan') + '</span>' : 'Tidak ada saran NIK') + '</small></div>' +
+        '<div class="gpick" role="radiogroup" aria-label="Jenis kelamin ' + esc(r.nama) + '">' +
+        '<label class="gopt l"><input type="radio" name="g' + i + '" value="L" ' + (r.jkSaran === 'L' ? 'checked' : '') + '><span>L</span></label>' +
+        '<label class="gopt p"><input type="radio" name="g' + i + '" value="P" ' + (r.jkSaran === 'P' ? 'checked' : '') + '><span>P</span></label></div>' +
+        '<span class="gtag">Pilih</span></div>').join('');
+      const tandai = () => {
+        let belum = 0;
+        $('gender-rows').querySelectorAll('.gcard').forEach((c) => { const ok = !!c.querySelector('input:checked'); c.classList.toggle('belum', !ok); if (!ok) belum++; });
+        const gc = $('gender-count');
+        gc.className = 'gcount ' + (belum ? 'belum' : 'lengkap');
+        gc.textContent = belum ? belum + ' anak belum dipilih — tidak akan diinput bila dibiarkan' : 'Semua anak sudah dipilih';
+      };
+      $('gender-rows').onchange = tandai;
+      tandai();
       const g = await ask($('dlg-gender'), (a) => {
         if (a === 'accept') {
           needJK.forEach((r, i) => { if (r.jkSaran) document.querySelector('input[name=g' + i + '][value=' + r.jkSaran + ']').checked = true; });
+          tandai();
           return false;
         }
       });
@@ -293,7 +322,7 @@
   $('btn-export').addEventListener('click', () => exportXlsx(S.queue, S.log));
   $('btn-clear').addEventListener('click', async () => {
     if (!confirm('Hapus semua data balita dan progres dari ekstensi ini? File Excel Anda tidak terpengaruh.')) return;
-    await chrome.storage.local.remove(['queue', 'log', 'meta', 'run', 'ukurTasks', 'run2']);
+    await chrome.storage.local.remove(['queue', 'log', 'meta', 'run', 'ukurTasks', 'run2', 'ukurLedger']);
   });
   $('btn-start').addEventListener('click', start);
   $('btn-pause').addEventListener('click', () => chrome.storage.local.set({ run: { state: 'paused', msg: 'Dijeda.' } }));
