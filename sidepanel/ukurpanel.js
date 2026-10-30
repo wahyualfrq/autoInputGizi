@@ -185,10 +185,14 @@
 
     const running = S.run2.state === 'running';
     const tb = $('u-tbl').tBodies[0];
-    const rows = S.tasks.slice(0, 400);
-    tb.innerHTML = rows.map((t) => '<tr><td class="nama">' + esc(t.nama) + '</td><td>' + esc(t.posyandu) + '</td><td>' + esc(t.tanggal) + (t.geser ? ' <span class="muted">(Sen)</span>' : '') + '</td><td>' + esc(t.bb) + (t.sumber === 'acuan' ? ' <span class="muted" title="Dipilih acak dari data acuan">*</span>' : '') + '</td><td>' + esc(t.tb) + '</td><td>' + (t.cara === '1' ? 'berdiri' : 'terlentang') + '</td><td>' + (t.vita === '1' ? 'Ya' : 'Tidak') + '</td>' +
+    const kunci = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const qNama = kunci($('u-cari').value), qNik = String($('u-cari').value || '').replace(/\D/g, '');
+    const cocok = (t) => !qNama || kunci(t.nama).includes(qNama) || (qNik.length >= 2 && String(t.nik || '').includes(qNik));
+    const hasil = S.tasks.filter(cocok);
+    const rows = hasil.slice(0, 400);
+    tb.innerHTML = !rows.length && S.tasks.length ? '<tr><td colspan="8" class="muted">Tidak ada pengukuran yang cocok dengan "' + esc($('u-cari').value) + '".</td></tr>' : rows.map((t) => '<tr><td class="nama">' + esc(t.nama) + '</td><td>' + esc(t.posyandu) + '</td><td>' + esc(t.tanggal) + (t.geser ? ' <span class="muted">(Sen)</span>' : '') + '</td><td>' + esc(t.bb) + (t.sumber === 'acuan' ? ' <span class="muted" title="Dipilih acak dari data acuan">*</span>' : '') + '</td><td>' + esc(t.tb) + '</td><td>' + (t.cara === '1' ? 'berdiri' : 'terlentang') + '</td><td>' + (t.vita === '1' ? 'Ya' : 'Tidak') + '</td>' +
       '<td><span class="chip ' + ({ berhasil: 'ok', terkirim: 'info', gagal: 'bad', dilewati: 'mute', mengisi: 'warn', menunggu: 'mute' }[t.status] || 'mute') + '" title="' + esc(t.pesan) + '">' + esc(t.status) + '</span></td></tr>').join('');
-    $('u-count').textContent = '(' + S.tasks.length + ' pengukuran)';
+    $('u-count').textContent = '(' + (qNama ? hasil.length + ' dari ' + S.tasks.length : S.tasks.length) + ' pengukuran)';
     const sk = $('u-skip');
     sk.hidden = !S.lewat.length;
     if (S.lewat.length) {
@@ -249,6 +253,7 @@
     if (t) await chrome.tabs.update(t.id, { url: DAFTAR, active: true });
     else await chrome.tabs.create({ url: DAFTAR });
   }
+  $('u-cari').addEventListener('input', render);
   $('u-start').addEventListener('click', async () => {
     S.tasks.forEach((t) => { if (t.status === 'mengisi') t.status = 'menunggu'; });
     await save({ ukurTasks: S.tasks, ukurCfg: S.cfg });

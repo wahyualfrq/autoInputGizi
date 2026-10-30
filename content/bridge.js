@@ -35,6 +35,8 @@
     S.confirms.push(m);
     // Notifikasi sukses ("Data Berhasil Di Masukkan.") memakai confirm() dengan tombol OK/Cancel: selalu dijawab OK.
     if (/berhasil/i.test(m)) { stash(m); return true; }
+    // "Maaf Data dengan NIK ini Sudah Ada !" (OK/Cancel): selalu dijawab OK, di mode apa pun. Pesannya dicatat agar data ini ditandai dilewati.
+    if (/sudah\s+ada/i.test(m)) { S.alerts.push(m); stash(m); return true; }
     // Konfirmasi "Apakah Anda yakin akan menyimpan data ?": dijawab OK hanya di mode otomatis.
     if (S.suppress && /impan|yakin/i.test(m)) return true;
     return origConfirm.apply(this, arguments);

@@ -9,8 +9,8 @@
 <body>
 
   <header>
-    <h1>Auto Input Balita <small id="ver" class="muted"></small></h1>
-    <p>Sigizi Kesga · data diproses di komputer ini, tidak dikirim ke server mana pun.</p>
+    <h1>Auto Input Sigizi <small id="ver" class="muted"></small></h1>
+    <p>Data diproses di komputer ini dan tidak dikirim ke server mana pun.</p>
     <div id="ver-warn" class="notice err small" hidden></div>
   </header>
 
@@ -27,8 +27,9 @@
       <span id="file-name" class="muted">belum ada file</span>
     </div>
     <div class="row">
-      <label for="refdate" class="muted">Tanggal acuan usia</label>
-      <input id="refdate" type="date" value="2026-08-31">
+      <label for="refdate" class="muted">Anak lahir mulai tanggal</label>
+      <input id="refdate" type="date" value="2022-01-01">
+      <small class="muted">Anak yang lahir pada atau setelah tanggal ini diambil; yang lebih lama dilewati. Ubah lalu muat ulang file.</small>
     </div>
     <div id="summary" class="muted">Pilih file Excel, Word (.docx), atau PDF berisi data balita. Semua sheet/halaman dicek dan digabung jadi satu.</div>
     <div class="row">
@@ -64,7 +65,7 @@
         <label>Panjang lahir (cm)<input id="d-pb" type="text" inputmode="decimal" value="50"></label>
         <label>Lingkar kepala (cm)<input id="d-lk" type="text" inputmode="decimal" value="33"></label>
       </div>
-      <small class="muted">Angka yang sama ikut tersimpan ke setiap anak. Kolom lain yang tidak ada di Excel (Anak ke, No KK, NIK/HP orang tua) dibiarkan kosong.</small>
+      <small class="muted">Angka yang sama ikut tersimpan ke setiap anak. Kolom lain yang tidak ada di Excel (No KK, NIK/HP orang tua) diisi nol; Anak ke diisi 1.</small>
     </div>
     <div class="field" hidden>Kolom wajib lain yang masih kosong
       <label class="check"><input type="checkbox" id="isixxx" checked> Isi dengan teks pengisi:
@@ -97,8 +98,9 @@
 
   <section class="card" id="card-list">
     <h2>Daftar balita <span id="list-count" class="muted"></span></h2>
+    <input id="cari" class="cari" type="search" placeholder="Cari nama atau NIK…" autocomplete="off" aria-label="Cari balita berdasarkan nama atau NIK">
     <div class="tablewrap"><table id="tbl"><thead><tr>
-      <th title="Ikut diinput">✓</th><th>Nama</th><th>NIK</th><th>Tgl Lahir</th><th>L/P</th><th>Data</th><th>Input</th>
+      <th><button id="btn-cek" class="cekbtn on" type="button" title="Klik: hapus semua centang. Klik lagi: centang sesuai aturan." aria-pressed="true">✓</button></th><th>Nama</th><th>NIK</th><th>Tgl Lahir</th><th>L/P</th><th>Data</th><th>Input</th>
     </tr></thead><tbody></tbody></table></div>
   </section>
   </div>
@@ -150,6 +152,7 @@
 
     <section class="card" id="u-card-prev">
       <h2><span class="step">2</span> Pratinjau <span id="u-count" class="muted"></span></h2>
+      <input id="u-cari" class="cari" type="search" placeholder="Cari nama atau NIK…" autocomplete="off" aria-label="Cari pengukuran berdasarkan nama atau NIK">
       <div class="tablewrap"><table id="u-tbl"><thead><tr>
         <th>Nama</th><th>Posyandu</th><th>Tgl ukur</th><th>BB</th><th>TB</th><th>Cara</th><th>Vit A</th><th>Status</th>
       </tr></thead><tbody></tbody></table></div>
@@ -166,7 +169,7 @@
         <button id="u-pause" class="btn" disabled>Jeda</button>
         <button id="u-retry" class="btn ghost" disabled>Ulangi yang gagal</button>
       </div>
-      <small class="muted">Login ke Sigizi manual di Chrome. Ekstensi membuka Daftar Balita, lalu menambah pengukuran satu per satu. Pengukuran yang tanggalnya sudah tercatat di halaman anak dilewati.</small>
+      <small class="muted">Login ke Sigizi manual di Chrome. Ekstensi membuka Daftar Balita, lalu menambah pengukuran satu per satu. Bulan yang sudah ada pengukurannya di halaman anak (diinput siapa pun, hari berapa pun) dilewati; bulan lain tetap diinput dengan BB/TB yang disambungkan agar naik sedikit.</small>
     </section>
   </div>
 
@@ -175,7 +178,8 @@
     <h3>Ringkasan data Excel</h3>
     <div id="dlg-summary-body"></div>
     <details id="dlg-summary-list"><summary>Lihat baris yang bermasalah</summary><div id="dlg-summary-rows"></div></details>
-    <label class="check"><input type="checkbox" id="skip-old"> Lewati anak yang usianya ≥ 60 bulan</label>
+    <label class="check"><input type="checkbox" id="skip-old"> Lewati anak yang usianya ≥ 60 bulan <span id="skip-old-n" class="muted"></span></label>
+    <p id="dup-note" class="notice small" hidden></p>
     <p class="muted small">Yang kosong tetap dibiarkan kosong. NIK kosong atau tidak valid: kotak "belum punya NIK" dicentang, angkanya tidak ditebak.</p>
     <div class="dlg-actions">
       <button class="btn ghost" data-act="cancel">Batal</button>

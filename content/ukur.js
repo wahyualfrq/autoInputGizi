@@ -80,14 +80,103 @@
     return [...document.querySelectorAll(sel)].filter(visible).map((e) => e.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean).join(' | ').slice(0, 300);
   }
 
-  /** Apakah tanggal ukur ini sudah tercatat di halaman pengukuran anak? (beberapa format tanggal) */
-  function tanggalSudahAda(dmy) {
-    const m = dmy.match(/^(\d{2})-(\d{2})-(\d{4})$/);
-    if (!m) return false;
-    const text = document.body.innerText || '';
-    const forms = [dmy, m[3] + '-' + m[2] + '-' + m[1], m[1] + '/' + m[2] + '/' + m[3]];
-    // abaikan nilai di dalam form isian (input) — innerText tidak memuat nilai input
-    return forms.some((f) => text.includes(f));
+  const NAMA_BULAN = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  const BULAN_ID = { januari: 1, februari: 2, maret: 3, april: 4, mei: 5, juni: 6, juli: 7, agustus: 8, september: 9, oktober: 10, november: 11, desember: 12 };
+
+  /**
+   * Apakah anak ini sudah punya pengukuran di bulan + tahun tanggal ukur ini (hari berapa pun)?
+   * Dibaca dari tabel "Daftar Pengukuran": kolom Tgl Ukur ("17 Oktober 2026"), dan tautan ubah/rujuk (".../10/2026.html").
+   * Mengembalikan teks tanggal yang sudah ada, atau '' bila belum ada.
+   */
+  function bulanSudahAda(dmy) {
+    const m = String(dmy).match(/^(\d{2})-(\d{2})-(\d{4})$/);
+    if (!m) return '';
+    const bulan = +m[2], tahun = +m[3];
+    const tabel = document.querySelector('#simple-table') || document.querySelector('table.table');
+    if (!tabel) return '';
+    for (const tr of tabel.querySelectorAll('tbody tr')) {
+      const tds = tr.querySelectorAll('td');
+      const teks = tds[1] ? tds[1].textContent.replace(/\s+/g, ' ').trim() : '';
+      const t = teks.match(/^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$/);
+      if (t && BULAN_ID[t[2].toLowerCase()] === bulan && +t[3] === tahun) return teks;
+      const h = [...tr.querySelectorAll('a[href]')].map((a) => a.getAttribute('href').match(/\/(\d{1,2})\/(\d{4})\.html/)).find(Boolean);
+      if (h && +h[1] === bulan && +h[2] === tahun) return teks || (bulan + '/' + tahun);
+    }
+    return '';
+  }
+
+  /**
+   * Profil anak di atas halaman Pengukuran (NIK / Tgl Lahir / Nama / Jenis Kelamin / Umur).
+   * Kosong (NIK dan nama kosong) atau umur 0 Tahun 0 Bulan 0 Hari = balita belum ada di Sigizi (belum diinput).
+   * Mengembalikan alasan teks bila kosong, atau '' bila ada datanya (atau profilnya tidak ditemukan di halaman).
+   */
+  function profilAnakKosong() {
+    const nilai = {};
+    for (const tr of document.querySelectorAll('tr')) {
+      const tds = tr.querySelectorAll(':scope > td');
+      if (tds.length < 3) continue;
+      const label = tds[0].textContent.replace(/\s+/g, ' ').trim().toLowerCase();
+      if (['nik', 'nama', 'umur', 'jenis kelamin'].includes(label)) nilai[label] = tds[tds.length - 1].textContent.replace(/\s+/g, ' ').trim();
+    }
+    if (!('nik' in nilai) || !('umur' in nilai)) return '';   // bukan halaman profil anak: jangan memutuskan apa pun
+    const u = (nilai.umur || '').match(/(\d+)\s*Tahun\D+(\d+)\s*Bulan\D+(\d+)\s*Hari/i);
+    const umurNol = !!u && +u[1] === 0 && +u[2] === 0 && +u[3] === 0;
+    if (umurNol) return 'umur 0 tahun 0 bulan 0 hari';
+    if (!nilai.nik && !(nilai.nama || '')) return 'NIK dan nama kosong';
+    return '';
+  }
+
+  /** Pengukuran yang sudah ada di tabel halaman anak untuk tahun tertentu → { bulan: { bb, tb } } (kolom BB & TB). */
+  function bacaUkurAda(tahun) {
+    const out = {};
+    const tabel = document.querySelector('#simple-table') || document.querySelector('table.table');
+    if (!tabel) return out;
+    const num = (t) => { const n = parseFloat(String(t || '').replace(',', '.')); return isFinite(n) ? n : null; };
+    for (const tr of tabel.querySelectorAll('tbody tr')) {
+      const tds = tr.querySelectorAll('td');
+      const t = (tds[1] ? tds[1].textContent.replace(/\s+/g, ' ').trim() : '').match(/^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$/);
+      if (!t || +t[3] !== tahun || !BULAN_ID[t[2].toLowerCase()]) continue;
+      const bb = num(tds[2] && tds[2].textContent), tb = num(tds[3] && tds[3].textContent);
+      if (bb !== null && tb !== null) out[BULAN_ID[t[2].toLowerCase()]] = { bb, tb };
+    }
+    return out;
+  }
+
+  /**
+   * Sambungkan BB/TB bulan ini dengan bulan target lain yang SUDAH ada di halaman anak, supaya tetap naik sedikit:
+   * - sesudah bulan yang sudah ada: nilai di halaman + kenaikan dari rangkaian acak kita
+   * - sebelum bulan yang sudah ada: nilai di halaman dikurangi selisih rangkaian acak kita
+   * - di antara dua bulan yang sudah ada: diinterpolasi di antaranya
+   * `saudara` = tugas semua bulan anak ini (berisi BB/TB acak awal), `ada` = hasil bacaUkurAda.
+   * Mengembalikan { bb, tb, dari } atau null bila tidak ada bulan lain yang bisa jadi patokan.
+   */
+  function sesuaikanDenganAda(task, saudara, ada) {
+    const gen = (b) => { const t = saudara.find((x) => x.bulan === b); const bb = t ? parseFloat(t.bb) : NaN, tb = t ? parseFloat(t.tb) : NaN; return isFinite(bb) && isFinite(tb) ? { bb, tb } : null; };
+    const m = task.bulan, g = gen(m);
+    if (!g) return null;
+    const ada2 = Object.keys(ada).map(Number).filter((b) => b !== m && gen(b));
+    const lo = Math.max(...ada2.filter((b) => b < m), -Infinity), hi = Math.min(...ada2.filter((b) => b > m), Infinity);
+    const r1 = (n) => Math.round(n * 10) / 10;
+    let bb, tb, dari;
+    if (isFinite(lo) && isFinite(hi)) {
+      const gl = gen(lo), gh = gen(hi), A = ada[lo], B = ada[hi];
+      const f = gh.tb - gl.tb > 0 ? Math.min(0.8, Math.max(0.2, (g.tb - gl.tb) / (gh.tb - gl.tb))) : 0.5;
+      bb = A.bb + f * (B.bb - A.bb); tb = A.tb + f * (B.tb - A.tb);
+      if (B.tb - A.tb > 0.2) tb = Math.min(B.tb - 0.1, Math.max(A.tb + 0.1, tb));
+      bb = Math.min(B.bb, Math.max(A.bb, bb));
+      dari = NAMA_BULAN[lo] + ' dan ' + NAMA_BULAN[hi];
+    } else if (isFinite(lo)) {
+      const gl = gen(lo), A = ada[lo];
+      bb = Math.max(A.bb, A.bb + (g.bb - gl.bb)); tb = A.tb + (g.tb - gl.tb);
+      if (tb <= A.tb) tb = A.tb + 0.3;
+      dari = NAMA_BULAN[lo];
+    } else if (isFinite(hi)) {
+      const gh = gen(hi), B = ada[hi];
+      bb = Math.min(B.bb, B.bb - (gh.bb - g.bb)); tb = B.tb - (gh.tb - g.tb);
+      if (tb >= B.tb) tb = B.tb - 0.3;
+      dari = NAMA_BULAN[hi];
+    } else return null;
+    return { bb: r1(bb), tb: r1(tb), dari };
   }
 
   /* ---------- hasil simpan (dibaca setelah halaman berpindah) ---------- */
@@ -102,10 +191,41 @@
     const text = stored.concat(pageNotices() ? [pageNotices()] : []).join(' | ').slice(0, 300);
     let status = 'terkirim';
     if (NEG.test(text) && !POS.test(text)) status = 'gagal';
-    else if (POS.test(text) || (t && tanggalSudahAda(t.tanggal))) status = 'berhasil';
+    else if (POS.test(text) || (t && bulanSudahAda(t.tanggal))) status = 'berhasil';
     if (status !== 'gagal') ss.del('gizi_u_fails');
-    await updateTask(id, { status, pesan: (text || (status === 'berhasil' ? 'tanggal pengukuran tercatat di halaman anak' : 'tanpa pesan dari website')).slice(0, 300) });
+    await updateTask(id, { status, pesan: ((text || (status === 'berhasil' ? 'tanggal pengukuran tercatat di halaman anak' : 'tanpa pesan dari website')) + (t && t.catatan ? ' · ' + t.catatan : '')).slice(0, 300) });
     if (status === 'gagal' && (await stillRunning())) await pause('Website menolak pengukuran terakhir: ' + (text || '(tanpa pesan)') + '. Periksa lalu klik Lanjut.');
+  }
+
+  /* Alamat halaman anak berlaku untuk semua bulan anak yang sama (tidak perlu dicari/dipilih ulang). */
+  async function setUrlAnak(task, url) {
+    const q = (await get('ukurTasks')) || [];
+    q.forEach((t) => { if (t.rowId === task.rowId && !t.url && !['berhasil', 'terkirim', 'dilewati'].includes(t.status)) t.url = url; });
+    const i = q.findIndex((t) => t.id === task.id);
+    if (i >= 0) { q[i].url = url; q[i].waktu = Date.now(); }
+    await set({ ukurTasks: q });
+  }
+
+  /* Beberapa anak sama persis (nama + tgl lahir + ortu): sorot barisnya, jeda, dan biarkan petugas klik ikon Pengukuran anak yang benar. */
+  async function pilihManual(task, hits) {
+    document.getElementById('gizi-pilih') && document.getElementById('gizi-pilih').remove();
+    const bar = document.createElement('div');
+    bar.id = 'gizi-pilih';
+    bar.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:2147483647;background:#b45309;color:#fff;padding:10px 16px;font:600 14px/1.4 system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.3)';
+    bar.textContent = hits.length + ' anak bernama "' + task.nama + '" (lahir ' + task.tl + '). Klik ikon Pengukuran pada anak yang benar (baris kuning); otomatis lanjut. Nama orang tua di Excel: ' + (task.ortu || '-');
+    document.body.appendChild(bar);
+    hits.forEach((h) => {
+      h.tr.querySelectorAll('td').forEach((c) => { c.style.background = '#fde68a'; });
+      h.a.addEventListener('click', async (ev) => {
+        ev.preventDefault(); ev.stopPropagation();
+        await setUrlAnak(task, h.href);
+        await updateTask(task.id, { status: 'menunggu', pesan: '' });
+        await set({ run2: { state: 'running', msg: '' } });
+        location.href = h.href;
+      }, true);
+    });
+    await updateTask(task.id, { pesan: 'menunggu dipilih manual (' + hits.length + ' anak sama)' });
+    await pause('Ada ' + hits.length + ' anak bernama ' + task.nama + ' dengan tgl lahir sama. Di tab Sigizi, klik ikon Pengukuran pada anak yang benar (baris kuning); proses lanjut sendiri.');
   }
 
   /* ---------- cari anak lewat Daftar Balita (untuk anak yang NIK-nya bukan NIK asli) ---------- */
@@ -117,17 +237,27 @@
       const ths = tbl ? [...tbl.querySelectorAll('thead th')].map((th) => th.textContent.trim().toLowerCase()) : [];
       const iNama = ths.indexOf('nama') >= 0 ? ths.indexOf('nama') : 2;
       const iTl = ths.findIndex((x) => /tgl\s*lahir/.test(x)) >= 0 ? ths.findIndex((x) => /tgl\s*lahir/.test(x)) : 4;
-      const hits = [];
+      let hits = [];
       (tbl ? [...tbl.querySelectorAll('tbody tr')] : []).forEach((tr) => {
         const td = tr.querySelectorAll('td');
         if (td.length <= Math.max(iNama, iTl)) return;
         if (nrm(td[iNama].textContent) === nrm(task.nama) && td[iTl].textContent.trim() === task.tl) {
           const a = tr.querySelector('a[title="Pengukuran"]');
-          if (a) hits.push(a.href);
+          if (a) hits.push({ tr, href: a.href, a, teks: nrm(tr.textContent) });
         }
       });
-      if (hits.length === 1) { await updateTask(task.id, { url: hits[0] }); location.href = hits[0]; return true; }
-      await updateTask(task.id, { status: 'gagal', pesan: hits.length ? 'lebih dari satu anak cocok di Daftar Balita (' + hits.length + ')' : 'anak tidak ditemukan di Daftar Balita (nama + tgl lahir)' });
+      // Nama + tgl lahir kembar: persempit dengan nama orang tua, lalu alamat (yang dulu ikut diinput). Kosong/pengisi tidak dipakai bila tidak membedakan.
+      if (hits.length > 1) {
+        for (const f of [task.ortu, task.alamat]) {
+          const k = nrm(f);
+          if (!k || hits.length < 2) continue;
+          const cocok = hits.filter((h) => h.teks.includes(k));
+          if (cocok.length >= 1 && cocok.length < hits.length) hits = cocok;
+        }
+      }
+      if (hits.length === 1) { await setUrlAnak(task, hits[0].href); location.href = hits[0].href; return true; }
+      if (hits.length > 1) { await pilihManual(task, hits); return 'pilih'; }
+      await updateTask(task.id, { status: 'gagal', pesan: 'anak tidak ditemukan di Daftar Balita (nama + tgl lahir)' });
       return 'gagal';
     }
     const inp = document.querySelector('input[name="nama"]');
@@ -141,10 +271,29 @@
 
   /* ---------- isi form pengukuran ---------- */
   async function fillAndSave(task, delay) {
-    // 1. sudah ada?
-    if (tanggalSudahAda(task.tanggal)) {
-      await updateTask(task.id, { status: 'dilewati', pesan: 'pengukuran tanggal ' + task.tanggal + ' sudah ada di halaman anak' });
+    // 0. profil anak kosong / umur 0-0-0: balita belum diinput di Sigizi → lewati seluruh pengukuran balita ini
+    const kosong = profilAnakKosong();
+    if (kosong) {
+      const semua0 = (await get('ukurTasks')) || [];
+      for (const t of semua0) if (t.rowId === task.rowId && (t.status === 'menunggu' || t.status === 'mengisi')) await updateTask(t.id, { status: 'dilewati', pesan: 'balita belum ada di Sigizi (' + kosong + '); tidak ada data yang diinput' });
       return 'lewat';
+    }
+    // 1. bulan ini sudah diukur (oleh petugas sebelumnya, atau sisa proses kita yang terputus)? lewati bulan itu saja, jangan dobel
+    const sudah = bulanSudahAda(task.tanggal);
+    if (sudah) {
+      await updateTask(task.id, { status: 'dilewati', pesan: 'bulan ini sudah ada pengukuran di halaman anak (' + sudah + ')' });
+      return 'lewat';
+    }
+    // 1b. bulan target lain sudah ada di halaman (mis. Agustus): BB/TB bulan ini disambungkan supaya tetap naik sedikit
+    {
+      const semua = (await get('ukurTasks')) || [];
+      const saudara = semua.filter((t) => t.rowId === task.rowId);
+      const baru = sesuaikanDenganAda(task, saudara, bacaUkurAda(+task.tanggal.slice(-4)));
+      if (baru) {
+        task.bb = String(baru.bb); task.tb = String(baru.tb);
+        task.catatan = 'BB/TB disambungkan dengan pengukuran ' + baru.dari + ' yang sudah ada';
+        await updateTask(task.id, { bb: task.bb, tb: task.tb, catatan: task.catatan });
+      }
     }
     // 2. buka form
     const add = await waitFor(() => document.querySelector('a[onclick*="add_ukur"]'), 8000);
@@ -217,8 +366,13 @@
 
       // alamat halaman pengukuran anak
       if (!task.url && task.nikOk && !task.noDirect) { task.url = ukurUrl(task.nik); await updateTask(task.id, { url: task.url }); }
+      if (!task.url && !task.nikOk) {   // bulan lain anak ini sudah ketemu/dipilih: pakai alamat yang sama
+        const kakak = tasks.find((t) => t.rowId === task.rowId && t.url);
+        if (kakak) { task.url = kakak.url; await updateTask(task.id, { url: task.url }); }
+      }
       if (!task.url) {
         const r = await searchFlow(task);
+        if (r === 'pilih') return;
         if (r === 'gagal') return failNext();
         return;
       }

@@ -10,7 +10,8 @@
 
   /* ---------- util dasar ---------- */
 
-  const norm = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+  /* awalan ' (atau kutip lengkung) sebelum angka = penanda teks di Excel/Word/PDF: dibuang, yang dibaca angkanya saja */
+  const norm = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().replace(/^['‘’ʼ`´]+\s*(?=\d)/, '');
   const pad2 = (n) => String(n).padStart(2, '0');
 
   // Pola header kolom (setelah huruf kecil + rapikan spasi).
@@ -21,13 +22,15 @@
     ['rt', /^rt\.?$/],
     ['rw', /^rw\.?$/],
     ['ket', /^keterangan$/],
-    ['tl', /^(tgl|tanggal)\.?\s*lahir$/],
-    ['jk', /^(l\s*\/\s*p|jk|jenis\s*kelamin)$/],
-    ['nik', /^nik(\s*balita)?$/],
+    ['ketRow', /^ket\.?$/],
+    ['nikIbu', /^nik\s*(ibu|bunda|istri)/],
+    ['tl', /^((tgl|tanggal)\.?\s*lahir|date\s*of\s*birth|tgl\.?\s*lhr)$/],
+    ['jk', /^(l\s*[\/-]\s*p|j\.?\s*k\.?|jen(is)?\.?\s*kel(amin)?\.?|jns\.?\s*kel(amin)?\.?|kelamin|gender|sex)(\s*\(.*\))?$/],
+    ['nik', /^(nik(\s*(balita|anak|bayi))?|identity\s*code|no(mor)?\.?\s*(nik|identitas))$/],
     ['alamat', /^alamat/],
     ['posy', /^(nama\s*)?posyandu$/],
-    ['nama', /^nama(\s*(balita|anak|bayi|baduta|ananda))?$/],
-    ['no', /^no\.?$/],
+    ['nama', /^nama(\s*(lengkap|balita|anak|bayi|baduta|ananda|penerima))?$/],
+    ['no', /^n[o0]\.?$/],
     ['bulanUkur', /^bulan(\s*(ukur|pengukuran))?$/],
   ];
 
@@ -37,7 +40,7 @@
   /** Header kolom hasil ukur ("BB Agu (kg)", "TB Sep", "LiLA", ...) → { field: bb|tb|lila|lk|abaikan, month: 1-12|null } */
   function parseUkurHeader(text) {
     const t = norm(text).toLowerCase();
-    if (!t || /lahir|z-?score|z|usia|umur/.test(t)) return null;
+    if (!t || /lahir|z-?score|\bz\b|usia|umur/.test(t)) return null;
     let field = null;
     if (/^(status\s*gizi|(bb|tb|pb)\s*\/)/.test(t)) field = 'abaikan';
     else if (/^(bb|berat)/.test(t)) field = 'bb';
@@ -63,7 +66,7 @@
   }
 
   function headerKey(text) {
-    const t = norm(text).toLowerCase();
+    const t = norm(text).toLowerCase().replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
     if (!t) return null;
     for (const [key, re] of HEADERS) if (re.test(t)) return key;
     if (parseUkurHeader(t)) return 'ukur';
@@ -99,6 +102,7 @@
     if (!mt) return { error: 'format tanggal tidak dikenali (' + s + ')' };
     let d = +mt[1], m = +mt[2], y = +mt[3];
     if (mt[3].length === 2) return { error: 'tahun 2 digit, perlu dicek (' + s + ')' };
+    if (!validYMD(y, m, d) && m > 12 && d <= 12 && validYMD(y, d, m)) { const t = d; d = m; m = t; }   // 10/26/2022: angka kedua >12 pasti tanggal, jadi format bulan/tanggal/tahun
     if (!validYMD(y, m, d)) return { error: 'tanggal tidak valid (' + s + ')' };
     const dmy = pad2(d) + '-' + pad2(m) + '-' + y;
     return { dmy, y, m, d, changed: dmy !== s, note: dmy !== s ? 'format ' + s : null };
@@ -109,7 +113,7 @@
   function nikToText(raw) {
     if (raw === null || raw === undefined) return '';
     if (typeof raw === 'number') return Number.isFinite(raw) ? raw.toFixed(0) : '';
-    return String(raw).replace(/\s+/g, '').replace(/^'+/, '');
+    return String(raw).replace(/\s+/g, '').replace(/^['‘’ʼ`´]+/, '');
   }
 
   /**
@@ -132,10 +136,12 @@
   }
 
   function normJK(raw) {
-    const s = norm(raw).toUpperCase();
-    if (!s) return '';
-    if (s === 'L' || s.startsWith('LAKI')) return 'L';
-    if (s === 'P' || s.startsWith('PEREMPUAN') || s === 'W') return 'P';
+    const t = norm(raw).toUpperCase();
+    if (!t) return '';
+    const s = t.replace(/[^A-Z]/g, '');   // "(L)", "L.", "Laki - laki", "laki2" → huruf saja
+    if (!s) return '?';
+    if (s === 'L' || s === 'LK' || s === 'LAKI' || s.startsWith('LAKILAKI') || s.startsWith('LAKI') || s === 'PRIA' || s === 'COWOK' || s === 'COWO' || s === 'MALE' || s === 'M') return 'L';
+    if (s === 'P' || s === 'PR' || s === 'PRP' || s === 'PRM' || s.startsWith('PEREMPUAN') || s === 'WANITA' || s === 'W' || s === 'CEWEK' || s === 'CEWE' || s === 'FEMALE') return 'P';
     return '?';
   }
 
@@ -165,23 +171,28 @@
   function rtFromSheetName(name) {
     const p = parseRtRw(name);
     if (p.rt) return p.rt;
-    const m = String(name).match(/(\d+)/);
+    // angka tanpa kata "RT" hanya dipakai bila nama sheet berupa angka saja (mis. "64"); "Sheet1", "(2026)" diabaikan
+    const m = String(name).trim().match(/^(\d{1,3})$/);
     return m ? m[1] : '';
   }
   /** Nama posyandu dari teks: "POSYANDU DELIMA RT 05" -> "DELIMA". */
   function parsePosyName(text) {
     const t = norm(text);
-    const m = t.match(/posyandu\s*[:\-]?\s*([A-Za-z0-9][A-Za-z0-9 .'\-]*?)(?=\s+(?:rt|rw)\b|\s*[,()]|\s*$)/i);
-    return m ? norm(m[1]).replace(/[.\-]+$/, '') : '';
+    if (/^alamat/i.test(t)) return '';
+    const m = t.match(/posyandu\s*[:\-]?\s*([A-Za-z0-9][A-Za-z0-9 .'\-]*?)(?=\s+(?:rt|rw|kel|kelurahan|desa|kec|kecamatan|puskesmas)\b|\s+jl|\s*[,()]|\s*$)/i);
+    if (!m) return '';
+    let n = norm(m[1]).replace(/[.\-]+$/, '');
+    n = n.replace(/^(posyandu|ilp)\s+/i, '').replace(/^(posyandu|ilp)\s+/i, '');
+    return n;
   }
   /** Nama posyandu dari nama file: buang kata umum, tanggal, ekstensi. */
   function posyFromFileName(fileName) {
     const base = String(fileName || '').replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ');
     const bulan = /\b(januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember|20\d\d)\b/gi;
-    const p = norm(parsePosyName(base).replace(bulan, ' '));
+    const p = norm(parsePosyName(base).replace(bulan, ' ').replace(/\b(data|baru|mbg|penerima|nama|file|final|revisi)\b/gi, ' '));
     if (p) return p;
     const rest = base.replace(/\(\d+\)/g, ' ')
-      .replace(/\b(data|daftar|balita|bersih|posyandu|kms|laporan|rekap|excel|salinan|copy|file|final|revisi|tester|rt|rw|sako|baru)\b/gi, ' ')
+      .replace(/\b(data|daftar|balita|bersih|posyandu|kms|laporan|rekap|excel|salinan|copy|file|final|revisi|tester|rt|rw|sako|baru|mbg|pm|penerima|nama|ilp)\b/gi, ' ')
       .split(/[\s\-]+/).filter((w) => w && !/^[\d.]+$/.test(w)).join(' ');
     return norm(rest);
   }
@@ -233,12 +244,12 @@
         if (cm) { claimed[cm[1]] = +cm[2]; info.ringkasan = true; continue; }
 
         // judul bagian
-        if (filled.length <= 2 && /(data\s+balita|daftar\s+balita)/.test(first)) {
+        if (filled.length <= 2 && (/(data\s+balita|daftar\s+balita)/.test(first) || /^(balita|bayi)\b/.test(first))) {
           section = 'balita'; byTitle = true; cols = null; prev = null; info.sawBalita = true;
           { const p = parseRtRw(first); if (p.rt && (g.rtFromTitles || !rt)) rt = p.rt; if (p.rw) rw = p.rw; }
           continue;
         }
-        if (filled.length <= 2 && /(data|daftar)\s+ibu/.test(first)) {
+        if (filled.length <= 2 && (/(data|daftar)\s+ibu/.test(first) || /^ibu\s+(hamil|menyusui|nifas)/.test(first))) {
           section = 'ibu'; byTitle = true; cols = null; prev = null; info.sawIbu = true;
           { const p = parseRtRw(first); if (p.rt && (g.rtFromTitles || !rt)) rt = p.rt; if (p.rw) rw = p.rw; }
           continue;
@@ -254,9 +265,30 @@
         for (const [v, c] of filled) { const k = typeof v === 'string' ? headerKey(v) : null; if (k) hits.push([k, c]); }
         const hasNama = hits.some(([k]) => k === 'nama');
         const hasIbuNama = hits.some(([k]) => k === 'ibuNama');
+        // Header tabel ibu ("Nama Ibu ...", "NIK Ibu"): bagian ini bukan balita, jangan pakai kolom tabel sebelumnya.
+        if (!hasNama && hits.length >= 2 && hits.some(([k]) => k === 'ibuNama' || k === 'nikIbu')) {
+          section = 'ibu'; byTitle = false; cols = null; prev = null; info.sawIbu = true; info.sawHeader = true;
+          continue;
+        }
         if (hits.length >= 3 && (hasNama || hasIbuNama) && hits.some(([k]) => k === 'tl')) {
           cols = {};
           for (const [k, c] of hits) if (cols[k] === undefined) cols[k] = c;
+          cols._used = new Set(hits.map(([, c]) => c));
+          cols._all = {};
+          for (const [k, c] of hits) (cols._all[k] = cols._all[k] || []).push(c);
+          // Kolom jenis kelamin tidak dikenali dari header: cari kolom yang isinya L/P, LK/PR, Laki-laki/Perempuan
+          if (cols.jk === undefined) {
+            const stat = {};
+            for (let q = r + 1; q < Math.min(g.rows.length, r + 400); q++) {
+              (g.rows[q] || []).forEach((v, c) => {
+                if (cols._used.has(c) || isEmpty(v) || typeof v !== 'string') return;
+                const o = stat[c] = stat[c] || { n: 0, jk: 0 };
+                o.n++; if (normJK(v) === 'L' || normJK(v) === 'P') o.jk++;
+              });
+            }
+            const best = Object.entries(stat).filter(([, o]) => o.jk >= 2 && o.jk / o.n >= 0.7).sort((x, y) => y[1].jk - x[1].jk)[0];
+            if (best) { const c = +best[0]; cols.jk = c; cols._all.jk = [c]; cols._used.add(c); info.jkDariIsi = true; }
+          }
           ukurHeads = filled.filter(([v]) => typeof v === 'string' && headerKey(v) === 'ukur').map(([v]) => norm(v));
           ukurCols = filled.map(([v, c]) => ({ c, h: typeof v === 'string' ? parseUkurHeader(v) : null })).filter((x) => x.h && x.h.field !== 'abaikan').map((x) => ({ c: x.c, field: x.h.field, month: x.h.month }));
           info.sawHeader = true;
@@ -274,8 +306,14 @@
 
         if (section !== 'balita' || !cols) continue;
 
-        const get = (k) => (cols[k] === undefined ? null : (isEmpty(cells[cols[k]]) ? null : cells[cols[k]]));
+        const get = (k) => {
+          for (const c of (cols._all && cols._all[k]) || (cols[k] === undefined ? [] : [cols[k]])) if (!isEmpty(cells[c])) return cells[c];
+          return null;
+        };
         const nama = asText(get('nama'));
+        if (/^(tuliskan|klik dropdown|contoh|petunjuk)\b/i.test(nama)) continue;           // baris petunjuk template
+        if (/\b(busui|bumil|hamil|menyusui)\b/i.test(asText(get('tl')))) { info.ibuRows = (info.ibuRows || 0) + 1; continue; }   // "(busui)" / "(bumil 6 bln)" di kolom tgl lahir
+        if (/ibu|bumil|busui|hamil|menyusui/i.test(asText(get('ketRow')))) { info.ibuRows = (info.ibuRows || 0) + 1; continue; }   // kolom KET menandai ibu
 
         // baris lanjutan (PDF): kolom "No" kosong → teks milik baris sebelumnya
         if (g.merge && prev && cols.no !== undefined && get('no') === null) {
@@ -301,16 +339,25 @@
         { const vRt = get('rt'), vRw = get('rw'), vBoth = get('rtrw');
           if (vBoth !== null) { const p = parseRtRw(asText(vBoth)); if (p.rt) rowRt = p.rt; if (p.rw) rowRw = p.rw; }
           if (vRt !== null) { const t = asText(vRt); const p = parseRtRw(t); const d = (p.rt || t.replace(/\D/g, '')); if (d) rowRt = stripZero(d); if (p.rw) rowRw = p.rw; }
+          if (vRt === null && vBoth === null) { const am = parseRtRw(asText(get('alamat'))); if (am.rt) rowRt = am.rt; if (am.rw && vRw === null) rowRw = am.rw; }
           if (vRw !== null) { const t = asText(vRw); const p = parseRtRw(t); const d = (p.rw || t.replace(/\D/g, '')); if (d) rowRw = d; } }
         const vPosy = asText(get('posy'));
+        // Kolom jenis kelamin tidak dikenali dari header: cari dari isinya ("Laki-laki", "Perempuan", "LK", "PR") di kolom yang belum dipakai
+        let jkVal = get('jk');
+        if (jkVal === null && cols.jk === undefined) {
+          for (let c = 0; c < cells.length; c++) {
+            if (cols._used && cols._used.has(c)) continue;
+            if (typeof cells[c] === 'string' && /^(laki[\s-]*laki|perempuan|pria|wanita|lk|pr)$/i.test(norm(cells[c]))) { jkVal = cells[c]; break; }
+          }
+        }
         const rec = {
           dropped: ukurHeads.length ? ukurHeads.slice() : null,
           ukurRaw: ukurCols.map((u) => ({ field: u.field, month: u.month, val: cells[u.c] })).filter((u) => !isEmpty(u.val)),
           posyandu: vPosy || posyG, posySumber: vPosy ? 'header kolom' : posySrc,
           sheet: g.name, baris: String(r + 1), rt: rowRt, rw: rowRw,
-          nama, jk: get('jk'), tl: get('tl'), nik: get('nik'),
+          nama, jk: jkVal, tl: get('tl'), nik: get('nik'),
           alamat: asText(get('alamat')), ortu: asText(get('ortu')),
-          hasCols: { nik: cols.nik !== undefined, alamat: cols.alamat !== undefined, ortu: cols.ortu !== undefined, jk: cols.jk !== undefined },
+          hasCols: { nik: cols.nik !== undefined, alamat: cols.alamat !== undefined, ortu: cols.ortu !== undefined, jk: cols.jk !== undefined || jkVal !== null },
         };
         records.push(rec);
         prev = rec;
@@ -422,7 +469,7 @@
 
   /**
    * @param {object[]} records dari extract()
-   * @param {{refDate?:string}} opts refDate 'YYYY-MM-DD' untuk hitung usia
+   * @param {{refDate?:string, lahirMulai?:string}} opts refDate 'YYYY-MM-DD' untuk hitung usia; lahirMulai 'YYYY-MM-DD' = anak yang lahir sebelum tanggal ini tidak diambil
    */
   /** [{field,month,val}] → { '8': {bb,tb,lila,lk}, 'any': {...} } */
   function ukurMapFromRaw(raw) {
@@ -436,15 +483,68 @@
     return Object.keys(out).length ? out : null;
   }
 
+  /**
+   * Anak yang sama (nama + tgl lahir sama) di beberapa baris/sheet digabung jadi satu rekaman:
+   * kolom yang kosong di salinan pertama dilengkapi dari salinan lain; nilai yang berbeda tidak dibuang (masuk log).
+   * Tidak ada informasi yang dihapus atau diubah: yang sudah terisi di salinan pertama dipertahankan.
+   */
+  function gabungDuplikat(records, log) {
+    const kosongNilai = (v) => v === null || v === undefined || String(v).trim() === '';
+    const lokasi = (r) => r.sheet + ' baris ' + r.baris;
+    const urut = [], peta = new Map();
+    const catat = (base, kolom, dari, ke, alasan) => log.push({ sheet: base.sheet, baris: base.baris, kolom, dari: String(dari), ke: String(ke), alasan });
+    for (const rec of records) {
+      const tg = parseTanggal(rec.tl);
+      const nm = norm(rec.nama == null ? '' : rec.nama).toLowerCase().replace(/[^a-z0-9]/g, '');
+      const key = nm && tg && !tg.error ? nm + '|' + tg.dmy : null;
+      if (!key) { urut.push(rec); continue; }
+      const base = peta.get(key);
+      if (!base) {
+        const c = Object.assign({}, rec, { ukurRaw: (rec.ukurRaw || []).slice(), catatan: [], digabung: [] });
+        peta.set(key, c); urut.push(c); continue;
+      }
+      base.digabung.push(lokasi(rec));
+      catat(base, 'Baris ganda', lokasi(rec), 'digabung ke ' + lokasi(base), 'anak yang sama (nama + tgl lahir); kolom yang kosong dilengkapi dari baris ini');
+      // NIK: yang valid 16 digit menang atas yang kosong/tidak valid
+      { const a = nikToText(base.nik), b = nikToText(rec.nik);
+        if (!b) { /* tidak ada yang bisa dilengkapi */ }
+        else if (!a) { base.nik = rec.nik; catat(base, 'NIK', '(kosong)', b, 'dilengkapi dari ' + lokasi(rec)); }
+        else if (a !== b) {
+          if (analyzeNik(a).status !== 'ok' && analyzeNik(b).status === 'ok') { base.nik = rec.nik; catat(base, 'NIK', a, b, 'NIK di baris pertama tidak valid; dipakai NIK valid dari ' + lokasi(rec)); }
+          else { catat(base, 'NIK', a, b, 'berbeda di ' + lokasi(rec) + '; yang dipakai NIK baris pertama'); if (analyzeNik(a).status === 'ok' && analyzeNik(b).status === 'ok') base.catatan.push('NIK berbeda di data ganda: ' + a + ' vs ' + b + ' (' + lokasi(rec) + ')'); }
+        } }
+      // jenis kelamin
+      { const a = normJK(base.jk), b = normJK(rec.jk);
+        if ((b === 'L' || b === 'P') && !(a === 'L' || a === 'P')) { base.jk = rec.jk; base.jkSumber = 'Dari data ganda (' + lokasi(rec) + ')'; catat(base, 'L/P', '(kosong)', b, 'dilengkapi dari ' + lokasi(rec)); }
+        else if ((a === 'L' || a === 'P') && (b === 'L' || b === 'P') && a !== b) base.catatan.push('L/P berbeda di data ganda: ' + a + ' vs ' + b + ' (' + lokasi(rec) + ')'); }
+      // kolom lain: dilengkapi bila kosong, bila berbeda hanya dicatat di log
+      for (const [f, label] of [['alamat', 'Alamat'], ['ortu', 'Nama Orang Tua'], ['rt', 'RT'], ['rw', 'RW'], ['posyandu', 'Posyandu']]) {
+        const a = base[f], b = rec[f];
+        if (kosongNilai(b)) continue;
+        if (kosongNilai(a)) { base[f] = b; if (f === 'posyandu') base.posySumber = rec.posySumber; catat(base, label, '(kosong)', b, 'dilengkapi dari ' + lokasi(rec)); }
+        else if (norm(String(a)).toLowerCase() !== norm(String(b)).toLowerCase() && f !== 'rw') catat(base, label, a, b, 'berbeda di ' + lokasi(rec) + '; yang dipakai nilai baris pertama');
+      }
+      // hasil ukur, kolom tambahan, penanda kolom L/P
+      base.ukurRaw = base.ukurRaw.concat(rec.ukurRaw || []);
+      if (rec.ukurMap) { base.ukurMap = Object.assign({}, rec.ukurMap, base.ukurMap || {}); }
+      if (rec.extra) base.extra = Object.assign({}, rec.extra, base.extra || {});
+      if (rec.hasCols) base.hasCols = Object.assign({}, base.hasCols || {}, Object.fromEntries(Object.entries(rec.hasCols).map(([k, v]) => [k, !!(v || (base.hasCols && base.hasCols[k]))])));
+    }
+    return urut;
+  }
+
   function analyze(records, opts) {
     opts = opts || {};
     const rm = String(opts.refDate || '2026-08-31').match(/^(\d{4})-(\d{2})-(\d{2})$/);
     const ref = rm ? { y: +rm[1], m: +rm[2], d: +rm[3] } : { y: 2026, m: 8, d: 31 };
+    const lm = String(opts.lahirMulai || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    const lahirMulai = lm ? { y: +lm[1], m: +lm[2], d: +lm[3] } : null;
     const log = [];
     const rows = [];
     const fnPosy = posyFromFileName(opts.fileName);
     const fileDef = fnPosy ? { nama: fnPosy, sumber: 'nama file' } : { nama: 'xxxxx', sumber: 'tidak ditemukan (xxxxx)' };
 
+    records = gabungDuplikat(records, log);
     for (const rec of records) {
       const row = {
         id: rec.sheet + '#' + rec.baris,
@@ -452,7 +552,7 @@
         posyandu: rec.posyandu || fileDef.nama, posySumber: rec.posyandu ? (rec.posySumber || 'file') : fileDef.sumber,
         nama: '', jk: '', jkSumber: '', jkSaran: '', tl: '', nik: '', nikStatus: 'kosong',
         alamat: rec.alamat || '', ortu: rec.ortu || '',
-        kosong: [], cek: [],
+        kosong: [], cek: (rec.catatan || []).slice(), digabung: rec.digabung || [],
         adaKolomJK: rec.hasCols ? !!rec.hasCols.jk : true,
         extraFile: rec.extra || null,
         ukur: rec.ukurMap || ukurMapFromRaw(rec.ukurRaw),
@@ -479,6 +579,10 @@
         row.tl = tg.dmy;
         tanggal = tg;
         if (tg.changed && !rec.fromClean) addLog('Tgl Lahir', tg.note.replace(/^(format |angka serial Excel )/, ''), tg.dmy, 'diseragamkan ke dd-mm-yyyy');
+        if (lahirMulai && (tg.y * 10000 + tg.m * 100 + tg.d) < (lahirMulai.y * 10000 + lahirMulai.m * 100 + lahirMulai.d)) {
+          row.luarRentang = true;
+          row.cek.push('Lahir sebelum ' + pad2(lahirMulai.d) + '-' + pad2(lahirMulai.m) + '-' + lahirMulai.y + ' (tidak diambil)');
+        }
         const am = ageMonths(tg.y, tg.m, tg.d, ref);
         if (am < 0) row.cek.push('Tgl lahir setelah tanggal acuan');
         else if (am >= 60) row.cek.push('Usia ' + am + ' bulan (di luar balita < 60 bulan)');
@@ -520,9 +624,34 @@
     const byNik = {}, byKey = {};
     for (const r of rows) {
       if (r.nikStatus === 'ok') (byNik[r.nik] = byNik[r.nik] || []).push(r);
-      if (r.nama && r.tl) (byKey[r.nama.toLowerCase() + '|' + r.tl] = byKey[r.nama.toLowerCase() + '|' + r.tl] || []).push(r);
+      if (r.nama && r.tl) { const k = r.nama.toLowerCase().replace(/[^a-z0-9]/g, '') + '|' + r.tl; (byKey[k] = byKey[k] || []).push(r); }
     }
-    for (const g of Object.values(byNik)) if (g.length > 1) g.forEach((r) => r.cek.push('NIK sama dengan ' + g.filter((x) => x !== r).map((x) => x.sheet + ' baris ' + x.baris).join(', ')));
+    // Anak yang sama (nama + tgl lahir) muncul di beberapa sheet: jenis kelamin dari salinan yang punya dipakai untuk semua salinan
+    for (const g of Object.values(byKey)) {
+      if (g.length < 2) continue;
+      const donor = g.find((r) => r.jk === 'L' || r.jk === 'P');
+      if (!donor) continue;
+      g.forEach((r) => {
+        if (r.jk === 'L' || r.jk === 'P') return;
+        r.jk = donor.jk; r.jkSaran = ''; r.jkSumber = 'Dari data ganda (' + donor.sheet + ' baris ' + donor.baris + ')';
+        r.cek = r.cek.filter((c) => c !== 'Nilai L/P tidak dikenali');
+      });
+    }
+    // duplikat: orang yang sama (nama + tgl lahir sama) → yang pertama dipakai, sisanya ditandai agar tidak diinput dua kali (datanya tidak diubah)
+    const markDup = (g) => g.slice(1).forEach((r) => { if (!r.dupDari) r.dupDari = g[0].sheet + ' baris ' + g[0].baris; });
+    for (const g of Object.values(byKey)) if (g.length > 1) markDup(g);
+    // NIK sama tetapi anaknya berbeda: anak pertama memakai NIK itu, anak berikutnya dianggap "belum punya NIK"
+    for (const g of Object.values(byNik)) {
+      if (g.length < 2) continue;
+      const pemilik = g.find((r) => !r.dupDari) || g[0];
+      g.forEach((r) => {
+        if (r === pemilik || r.dupDari) return;
+        r.nikStatus = 'ganda';
+        r.jkSaran = '';   // NIK ini milik anak lain, tidak dipakai untuk menebak jenis kelamin
+        r.cek = r.cek.filter((c) => !/^NIK tidak cocok tgl lahir|^L\/P \(.\) tidak cocok dengan NIK/.test(c));
+        r.cek.push('NIK sama dengan ' + pemilik.nama + ' (' + pemilik.sheet + ' baris ' + pemilik.baris + '); anak ini diinput dengan "belum punya NIK"');
+      });
+    }
     for (const g of Object.values(byKey)) if (g.length > 1) g.forEach((r) => r.cek.push('Nama + tgl lahir sama dengan ' + g.filter((x) => x !== r).map((x) => x.sheet + ' baris ' + x.baris).join(', ')));
 
     for (const r of rows) {
@@ -655,7 +784,7 @@
     return wb;
   }
 
-  const api = { parseUkurHeader, readUkurFile, matchUkur, buildUkurTemplate, BULAN_NAMA, parsePosyName, posyFromFileName, extract, extractGrids, analyze, buildCleanWorkbook, parseTanggal, analyzeNik, nikToText, normJK };
+  const api = { headerKey, parseUkurHeader, readUkurFile, matchUkur, buildUkurTemplate, BULAN_NAMA, parsePosyName, posyFromFileName, extract, extractGrids, analyze, buildCleanWorkbook, parseTanggal, analyzeNik, nikToText, normJK };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GiziCore = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

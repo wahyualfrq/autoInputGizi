@@ -8,9 +8,9 @@
   const gabung = (tersimpan) => { const o = Object.assign({}, DEF, tersimpan || {}); TETAP.forEach((k) => { o[k] = DEF[k]; }); return o; };
   const BARU = 'https://sigizikesga.kemkes.go.id/ppgbm/index.php/Balita/baru.html';
   const MIN_UJI = 3; // jumlah data terkirim di mode semi sebelum mode otomatis penuh dibuka
-  const DEF = { desa: '1671070003', posy: '', posyList: [], mode: 'auto', delay: 1500, isiRT: true, refDate: '2026-08-31',
+  const DEF = { desa: '1671070003', posy: '', posyList: [], mode: 'auto', delay: 1500, isiRT: true, lahirMulai: '2022-01-01',
     isiDefault: true, usiaHamil: '34', bb: '3.0', pb: '50', lk: '33',
-    isiXxx: true, xxx: 'xxxxxxxxx', anakKe: '',
+    isiXxx: true, xxx: 'xxxxxxxxx', anakKe: '1',
     noKK: '0000000000000000', nikOrtu: '0000000000000000', hpOrtu: '0000000000' };
 
   /* Tahap clean: pastikan kolom wajib website punya nilai. Nilai dari file dipertahankan; yang tidak ada diisi default.
@@ -22,6 +22,8 @@
       if (st.isiDefault) { e.usiaHamil = String(st.usiaHamil).trim(); e.bb = String(st.bb).trim(); e.pb = String(st.pb).trim(); e.lk = String(st.lk).trim(); }   // selalu pakai input kita
       { put('noKK', st.noKK); put('nikOrtu', st.nikOrtu); put('hpOrtu', st.hpOrtu); }
       put('anakKe', st.anakKe);
+      // Alamat dan nama orang tua yang kosong di Excel: teks pengisi (nama anak, tgl lahir, dan NIK tidak ditebak)
+      if (st.isiXxx) { if (!String(r.ortu || '').trim()) r.ortu = st.xxx; if (!String(r.alamat || '').trim()) r.alamat = st.xxx; }
       r.extra = e;
     });
   }
@@ -84,7 +86,7 @@
     $('btn-export').disabled = !total;
     $('btn-clear').disabled = !total || running;
     $('file').disabled = running;
-    $('refdate').value = S.settings.refDate;
+    $('refdate').value = S.settings.lahirMulai;
 
     // pengaturan
     $('desa').value = S.settings.desa;
@@ -121,15 +123,24 @@
     $('bar').style.width = incl ? Math.round((done / incl) * 100) + '%' : '0';
     $('counts').textContent = incl ? 'Terkirim ' + done + ' / ' + incl + ' · menunggu ' + wait + ' · gagal ' + fail : '—';
 
+    // tombol centang di header tabel: menyala bila ada baris yang ikut diinput
+    $('btn-cek').classList.toggle('on', S.queue.some((r) => r.include));
+    $('btn-cek').setAttribute('aria-pressed', String(S.queue.some((r) => r.include)));
+    $('btn-cek').disabled = running || !total;
     // tabel
-    $('list-count').textContent = total ? '(' + total + ')' : '';
-    $('tbl').tBodies[0].innerHTML = S.queue.map((r, i) => {
+    const kunci = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const qNama = kunci($('cari').value), qNik = String($('cari').value || '').replace(/\D/g, '');
+    const cocok = (r) => !qNama || kunci(r.nama).includes(qNama) || (qNik.length >= 2 && String(r.nik || '').includes(qNik));
+    const tampil = S.queue.filter(cocok).length;
+    $('list-count').textContent = total ? '(' + (qNama ? tampil + ' dari ' + total : total) + ')' : '';
+    $('tbl').tBodies[0].innerHTML = !tampil && total ? '<tr><td colspan="7" class="muted">Tidak ada balita yang cocok dengan "' + esc($('cari').value) + '".</td></tr>' : S.queue.map((r, i) => {
+      if (!cocok(r)) return '';
       const q = r.kualitas === 'Lengkap' ? 'ok' : r.kualitas === 'Perlu dicek' ? 'bad' : 'warn';
       const si = { menunggu: 'mute', mengisi: 'info', terisi: 'info', berhasil: 'ok', terkirim: 'ok', gagal: 'bad', dilewati: 'mute' }[r.statusInput] || 'mute';
       const canToggle = !running && r.nama && r.tl && r.jk && !DONE.includes(r.statusInput);
       const tip = (r.cek || []).concat((r.kosong || []).length ? ['Kosong: ' + r.kosong.join(', ')] : []).join('; ');
       return '<tr><td><input type="checkbox" data-i="' + i + '" ' + (r.include ? 'checked' : '') + (canToggle ? '' : ' disabled') + '></td>' +
-        '<td class="nama">' + esc(r.nama) + '</td><td class="nik' + (r.nikStatus === 'ok' ? '' : ' muted') + '">' + (r.nik ? esc(r.nik) : '—') + '</td><td>' + esc(r.tl) + '</td><td>' + esc(r.jk || '?') + '</td>' +
+        '<td class="nama">' + esc(r.nama) + '</td><td class="nik' + (r.nikStatus === 'ok' ? '' : ' muted') + '">' + (r.nik ? esc(r.nik) : 'otomatis sistem') + '</td><td>' + esc(r.tl) + '</td><td>' + esc(r.jk || '?') + '</td>' +
         '<td><span class="chip ' + q + '" title="' + esc(tip) + '">' + esc(r.kualitas) + '</span></td>' +
         '<td><span class="chip ' + si + '" title="' + esc(r.pesan || '') + '">' + esc(r.statusInput || '') + '</span></td></tr>';
     }).join('');
@@ -173,7 +184,7 @@
       ex.kind = ext === 'docx' ? 'Word' : ext === 'pdf' ? 'PDF' : 'Excel';
     } catch (e) { alert('Gagal membaca file: ' + e.message); return; }
     if (!ex.records.length) { alert('Tidak ada tabel balita yang ditemukan di file ini (dicari tabel dengan kolom Nama dan Tgl Lahir).'); return; }
-    const { rows, log } = GiziCore.analyze(ex.records, { refDate: S.settings.refDate, fileName: file.name });
+    const { rows, log } = GiziCore.analyze(ex.records, { refDate: new Date().toISOString().slice(0, 10), lahirMulai: S.settings.lahirMulai, fileName: file.name });
 
     // --- popup 1: ringkasan data kosong ---
     const q = { Lengkap: 0, 'Ada yang kosong': 0, 'Perlu dicek': 0 };
@@ -191,17 +202,28 @@
     $('dlg-summary-rows').innerHTML = rows.filter((r) => r.kualitas !== 'Lengkap').map((r) =>
       '<div><b>' + esc(r.nama) + '</b> · ' + esc(r.sheet) + ' baris ' + esc(r.baris) + '<br><span class="muted">' +
       esc(r.cek.concat(r.kosong.length ? ['Kosong: ' + r.kosong.join(', ')] : []).join('; ')) + '</span></div>').join('');
-    $('skip-old').checked = false;
+    const nOld = rows.filter((r) => r.cek.some((c) => /^Usia \d+ bulan/.test(c))).length;
+    const nDup = rows.filter((r) => r.dupDari).length;
+    const nLama = rows.filter((r) => r.luarRentang).length;
+    const nGab = rows.reduce((n, r) => n + (r.digabung ? r.digabung.length : 0), 0);
+    $('skip-old').checked = nOld > 0;
+    $('skip-old-n').textContent = nOld ? '(' + nOld + ' anak)' : '';
+    $('dup-note').hidden = !(nDup || nLama || nGab);
+    $('dup-note').textContent = [nLama ? nLama + ' anak lahir sebelum ' + S.settings.lahirMulai.split('-').reverse().join('-') + ' tidak diambil.' : '',
+      nGab ? nGab + ' baris ganda (anak yang sama di sheet lain) digabung jadi satu; kolom yang kosong dilengkapi dari semua salinannya.' : '',
+      nDup ? nDup + ' baris duplikat (nama + tgl lahir sama dengan baris sebelumnya) otomatis dilewati supaya tidak diinput dua kali.' : ''].filter(Boolean).join(' ');
     const act = await ask($('dlg-summary'), (a) => { if (a === 'export') { exportXlsx(rows, log); return false; } });
     if (act === 'cancel') return;
 
     // tentukan siapa yang ikut diinput
     const skipOld = $('skip-old').checked;
     rows.forEach((r) => {
-      r.include = true; r.statusInput = 'menunggu'; r.pesan = '';
-      const skip = (why) => { r.include = false; r.statusInput = 'dilewati'; r.pesan = why; };
+      r.include = true; r.layak = true; r.statusInput = 'menunggu'; r.pesan = '';
+      const skip = (why) => { r.include = false; r.layak = false; r.statusInput = 'dilewati'; r.pesan = why; };
       if (!r.nama || !r.tl) skip('Nama atau tgl lahir tidak lengkap/valid');
       else if (act === 'complete' && r.kualitas !== 'Lengkap') skip('Tidak lengkap (mode "hanya yang lengkap")');
+      else if (r.luarRentang) skip('Lahir sebelum tanggal mulai');
+      else if (r.dupDari) skip('Duplikat dari ' + r.dupDari);
       else if (skipOld && r.cek.some((c) => /^Usia \d+ bulan/.test(c))) skip('Usia di luar balita');
     });
 
@@ -226,7 +248,7 @@
       needJK.forEach((r, i) => {
         const el = document.querySelector('input[name=g' + i + ']:checked');
         if (el) { r.jk = el.value; r.jkSumber = r.jkSaran && r.jkSaran === r.jk ? 'Dari NIK, dikonfirmasi' : 'Pilihan manual'; }
-        else { r.include = false; r.statusInput = 'dilewati'; r.pesan = 'Jenis kelamin belum diisi'; }
+        else { r.include = false; r.layak = false; r.statusInput = 'dilewati'; r.pesan = 'Jenis kelamin belum diisi'; }
       });
     }
 
@@ -257,7 +279,7 @@
   }
 
   $('file').addEventListener('change', async (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) await onFile(f); });
-  $('refdate').addEventListener('change', (e) => saveSettings({ refDate: e.target.value }));
+  $('refdate').addEventListener('change', (e) => saveSettings({ lahirMulai: e.target.value }));
   $('desa').addEventListener('change', (e) => saveSettings({ desa: e.target.value, posy: '', posyList: [] }));
   $('posy').addEventListener('change', (e) => saveSettings({ posy: e.target.value }));
   $('isirt').addEventListener('change', (e) => saveSettings({ isiRT: e.target.checked }));
@@ -279,13 +301,27 @@
     S.queue.forEach((r) => { if (r.statusInput === 'gagal') { r.statusInput = 'menunggu'; r.pesan = ''; } });
     await chrome.storage.local.set({ queue: S.queue, run: { state: 'paused', msg: 'Data gagal dikembalikan ke antrean. Klik Lanjut.' } });
   });
+  $('cari').addEventListener('input', render);
+  /* Tombol ✓ di header: klik = hapus semua centang; klik lagi = centang sesuai aturan (yang layak saat file dimuat) */
+  const layak = (r) => (r.layak !== undefined ? r.layak : !!(r.nama && r.tl && r.jk) && !r.dupDari && !r.luarRentang);
+  $('btn-cek').addEventListener('click', async () => {
+    const adaYangIkut = S.queue.some((r) => r.include);
+    const nIkut = S.queue.filter((r) => r.include && !DONE.includes(r.statusInput)).length;
+    if (adaYangIkut && nIkut > 1 && !confirm('Hapus centang untuk ' + nIkut + ' anak? (Klik ✓ sekali lagi untuk mencentang sesuai aturan.)')) return;
+    S.queue.forEach((r) => {
+      if (DONE.includes(r.statusInput)) return;
+      if (adaYangIkut) { if (!r.include) return; r.include = false; r.statusInput = 'dilewati'; r.pesan = 'Dikeluarkan manual (tombol ✓ di header)'; }
+      else if (layak(r) && r.nama && r.tl && r.jk) { r.include = true; r.statusInput = 'menunggu'; r.pesan = ''; }
+    });
+    await chrome.storage.local.set({ queue: S.queue });
+  });
   $('tbl').addEventListener('change', async (e) => {
     const i = e.target.dataset && e.target.dataset.i;
     if (i === undefined) return;
     const r = S.queue[+i];
     r.include = e.target.checked;
     r.statusInput = r.include ? 'menunggu' : 'dilewati';
-    r.pesan = r.include ? '' : 'Dikeluarkan manual';
+    r.pesan = r.include ? '' : 'Dikeluarkan manual (centang baris dibatalkan)';
     await chrome.storage.local.set({ queue: S.queue });
   });
 

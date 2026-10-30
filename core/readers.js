@@ -8,7 +8,8 @@
 (function (root) {
   'use strict';
 
-  const norm = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+  /* awalan ' (atau kutip lengkung) sebelum angka = penanda teks di Excel/Word/PDF: dibuang, yang dibaca angkanya saja */
+  const norm = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().replace(/^['‘’ʼ`´]+\s*(?=\d)/, '');
   const baseName = (n) => String(n || 'berkas').replace(/\.[^.]+$/, '').slice(0, 28);
 
   /* ================= Word (.docx) ================= */
@@ -74,7 +75,9 @@
     ['jk', /^(l\s*\/\s*p|jk|jenis\s*kelamin)$/], ['nik', /^nik(\s*balita)?$/], ['alamat', /^alamat/],
     ['nama', /^nama(\s*(balita|anak))?$/], ['no', /^no\.?$/],
   ];
-  const headerKey = (t) => { const s = norm(t).toLowerCase(); for (const [k, re] of HEADER_WORDS) if (re.test(s)) return k; return null; };
+  // Satu sumber kebenaran untuk kata header: GiziCore.headerKey (clean.js harus dimuat lebih dulu).
+  const coreKey = () => root.GiziCore || (typeof require !== 'undefined' ? require('./clean.js') : null);
+  const headerKey = (t) => { const c = coreKey(); if (c && c.headerKey) return c.headerKey(t); const s = norm(t).toLowerCase(); for (const [k, re] of HEADER_WORDS) if (re.test(s)) return k; return null; };
 
   /** Item teks pdf.js → baris → sel (dipisah oleh celah lebar). */
   function pageLines(items) {
@@ -97,8 +100,53 @@
         else cells.push({ text: it.s, x0: it.x, x1: it.x + it.w });
       }
       cells.forEach((c) => { c.text = norm(c.text); });
-      return cells.filter((c) => c.text !== '');
+      const out = cells.filter((c) => c.text !== '');
+      out.y = ln.y;
+      out.h = Math.max(...ln.items.map((i) => i.h), 8);
+      return out;
     }).filter((cells) => cells.length);
+  }
+
+  /**
+   * Teks yang terlipat ke beberapa baris sering diletakkan di tengah tinggi baris: sebagian baris lanjutan
+   * muncul SEBELUM baris bernomor ("Rana Aqila" / [3 ... NIK ...] / "Humairoh"). Baris lanjutan dipindah
+   * ke baris bernomor yang paling dekat secara vertikal, supaya penggabungan berikutnya benar.
+   */
+  function reorderPrefixLines(rows) {
+    const isMain = (r) => r._data && /^\d+\.?$/.test(String(r[0] || '').trim());
+    const seq = [];            // { r } baris biasa | { b } blok (baris bernomor + lanjutannya)
+    let lastBlock = null;      // blok terakhir (juga dari halaman sebelumnya)
+    let i = 0;
+    while (i < rows.length) {
+      if (!rows[i]._data) { seq.push({ r: rows[i] }); lastBlock = null; i++; continue; }
+      let j = i;
+      while (j < rows.length && rows[j]._data && rows[j]._p === rows[i]._p) j++;
+      const seg = rows.slice(i, j);
+      const blocks = [];
+      seg.forEach((r, k) => { if (isMain(r)) blocks.push({ main: r, k, pre: [], post: [] }); });
+      seg.forEach((r, k) => {
+        if (isMain(r)) return;
+        let prevB = null, nextB = null;
+        blocks.forEach((b) => { if (b.k < k) prevB = b; if (b.k > k && !nextB) nextB = b; });
+        // Baris lanjutan ikut baris bernomor SESUDAHNYA hanya bila nyaris sejajar (sel rata tengah);
+        // selain itu ia lanjutan dari baris bernomor SEBELUMNYA (termasuk di halaman sebelumnya).
+        const dekatNext = nextB && (r._y - nextB.main._y) < 0.8 * (r._h || 10);
+        if (dekatNext) nextB.pre.push(r);
+        else if (prevB) prevB.post.push(r);
+        else if (lastBlock) lastBlock.post.push(r);
+        else if (nextB) nextB.pre.push(r);
+        else seq.push({ r });
+      });
+      blocks.forEach((b) => { seq.push({ b }); lastBlock = b; });
+      i = j;
+    }
+    const out = [];
+    seq.forEach((e) => {
+      if (e.r) out.push(e.r);
+      else { out.push(e.b.main); e.b.pre.forEach((r) => out.push(r)); e.b.post.forEach((r) => out.push(r)); }
+    });
+    rows.length = 0;
+    out.forEach((r) => rows.push(r));
   }
 
   async function readPdf(pdfjsLib, buf, fileName) {
@@ -121,7 +169,8 @@
       const row = new Array(n).fill(null);
       for (const c of cells) {
         let idx = 0;
-        for (let i = 0; i < n; i++) if (c.x0 + 2 >= bounds[i] && c.x0 + 2 < bounds[i + 1]) { idx = i; break; }
+        const cx = (c.x0 + c.x1) / 2;   // titik tengah sel: tahan terhadap header yang rata tengah sementara datanya rata kiri
+        for (let i = 0; i < n; i++) if (cx >= bounds[i] && cx < bounds[i + 1]) { idx = i; break; }
         row[idx] = row[idx] ? row[idx] + ' ' + c.text : c.text;
       }
       return row;
@@ -132,7 +181,7 @@
       return keys.filter(Boolean).length >= 3 && keys.includes('nama') && keys.includes('tl');
     };
     // Header yang terpotong ke 2 baris ("Nama Orang" / "Tua"): gabungkan baris kedua ke sel header yang bertumpuk.
-    const looksLikeHeaderCont = (cells) => cells.every((c) => c.text.length <= 14 && !/\d/.test(c.text));
+    const looksLikeHeaderCont = (cells, head) => cells.every((c) => c.text.length <= 14 && !/\d/.test(c.text)) && (!head || (head.y - cells.y) <= 1.7 * (head.h || 10));   // harus rapat di bawah header
     const mergeHeader = (head, next) => {
       const out = head.map((c) => ({ text: c.text, x0: c.x0, x1: c.x1 }));
       for (const n of next) {
@@ -158,13 +207,13 @@
         // header (dengan kemungkinan terpotong 2 baris)
         let head = null;
         if (isHeader(cells)) head = cells;
-        else if (li + 1 < lines.length && looksLikeHeaderCont(lines[li + 1])) {
+        else if (li + 1 < lines.length && looksLikeHeaderCont(lines[li + 1], cells)) {
           const m = mergeHeader(cells, lines[li + 1]);
           if (m && isHeader(m)) { head = m; li++; }
         }
         if (head) {
           // baris kedua header juga bisa ada walau baris pertama sudah lolos sendiri
-          if (head === cells && li + 1 < lines.length && looksLikeHeaderCont(lines[li + 1])) {
+          if (head === cells && li + 1 < lines.length && looksLikeHeaderCont(lines[li + 1], cells)) {
             const m = mergeHeader(cells, lines[li + 1]);
             if (m) { head = m; li++; }
           }
@@ -175,9 +224,12 @@
 
         const isTitle = cells.length <= 2 && /(data|daftar)\s+(balita|ibu)|\brt\.?\s*\d+/i.test(joined) && !/^\d+\s/.test(joined);
         if (isTitle || !anchors) { rows.push([joined]); if (isTitle && /(data|daftar)\s+(balita|ibu)/i.test(joined)) anchors = null; continue; }
-        rows.push(place(cells));
+        const prow = place(cells);
+        prow._y = cells.y; prow._h = cells.h; prow._p = p; prow._data = true;
+        rows.push(prow);
       }
     }
+    reorderPrefixLines(rows);
 
     if (totalItems < 5) {
       throw new Error('PDF ini tidak berisi teks (kemungkinan hasil scan/foto). Ekstensi belum bisa membaca gambar (tanpa OCR). Ketik ulang ke Excel atau gunakan PDF hasil ekspor Word/Excel.');

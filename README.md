@@ -36,10 +36,20 @@ Pilih tab **Tambah Pengukuran** di bagian atas panel. File balita yang sama dipa
 1. **Hasil ukur:** berat/tinggi badan **hanya** dari hasil timbang dan ukur asli yang Anda isi di Excel. Klik *Unduh template hasil ukur* (satu baris per anak, kolom BB/TB tiap bulan), isi setelah mengukur, lalu *Pilih file hasil ukur*. Pencocokan lewat NIK, lalu Nama + Tgl Lahir. Kolom BB/TB di file balita (mis. `BB Agu (kg)`, `TB Sep`) juga terbaca dan disimpan di sheet **Data Ukur** pada Excel bersih. Anak tanpa hasil ukur dilewati; tidak ada angka yang dibuat atau diperkirakan.
 2. **Jadwal dan isian:** pilih bulan dan tahun; isi tanggal posyandu tiap bulan (awal: Pelita Hati 17, Sawit Ceria 25, Bersatu 16, Borang Indah 20, Sangkuriang 11). Tanggal yang jatuh pada Minggu otomatis jadi Senin. Cara ukur: usia ≥ 24 bulan = berdiri, di bawahnya = terlentang. Vitamin A "Ya" hanya di bulan yang ditulis dan untuk anak ≥ 6 bulan. Kelas ibu dan MBG berlaku untuk semua anak; isi sesuai kenyataan. Pitting edema dibiarkan bawaan.
 3. **Pratinjau:** daftar pengukuran yang akan dikirim, dan daftar yang dilewati beserta alasannya.
-4. **Jalankan:** ekstensi membuka Daftar Balita, lalu per anak: halaman Pengukuran (lewat NIK; bila NIK bukan NIK asli, dicari dulu di Daftar Balita lewat nama + tgl lahir) → Tambah Pengukuran → isi → Simpan. Tanggal yang sudah tercatat di halaman anak dilewati (tidak dobel). Berhenti bila 3 pengukuran berturut-turut gagal.
+4. **Jalankan:** ekstensi membuka Daftar Balita, lalu per anak: halaman Pengukuran (lewat NIK; bila NIK bukan NIK asli, dicari dulu di Daftar Balita lewat nama + tgl lahir) → Tambah Pengukuran → isi → Simpan. Bila profil anak di halaman Pengukuran kosong (NIK dan nama kosong, atau umur 0 tahun 0 bulan 0 hari), balita itu belum diinput di Sigizi dan seluruh pengukurannya dilewati. Bulan + tahun yang sudah ada pengukurannya di halaman anak (diinput siapa pun, tanggal berapa pun) dilewati, jadi tidak dobel; bulan yang belum ada tetap diinput dengan BB/TB yang disambungkan ke bulan yang sudah ada, supaya tetap naik sedikit. Berhenti bila 3 pengukuran berturut-turut gagal.
    Angka di luar batas wajar (salah ketik: BB < 1,5 atau > 35 kg, TB < 40 atau > 130 cm) tidak dikirim dan ditandai "perlu dicek".
 
 Belum diuji di situs asli: bentuk tanggal di tabel pengukuran (dipakai untuk mendeteksi duplikat), dan pesan hasil simpan. Coba 2-3 anak dulu.
+
+## Format file yang dikenali
+
+Sudah diuji pada kelima file posyandu asli (Sawit Ceria, Pelita Hati, Borang Indah: Excel; Sangkuriang: Word; Bersatu: PDF).
+- Nama kolom beragam: `Nama`, `Nama Bayi`, `nama_lengkap`; `Tgl.Lahir`, `Tanggal Lahir`, `tanggal_lahir`; `NIK`, `NIK Anak`, `identity_code`; `L/P`, `Jenis Kelamin`, `gender`; `Nama Ortu`, `Nama Orang Tua`. Bila ada dua kolom NIK, yang terisi dipakai.
+- Baris petunjuk template ("Tuliskan nama penerima...") diabaikan.
+- Tabel/sheet **ibu** dilewati: sheet bernama Bumil/Busui, tabel berheader "Nama Ibu ..." / "NIK Ibu", kolom `KET` berisi Busui/Bumil, dan tanggal lahir bertanda "(busui)" / "(bumil ...)".
+- Baris **duplikat** (NIK atau nama + tgl lahir sama dengan baris sebelumnya, mis. Sheet1 dan Sheet2 berisi data sama) otomatis dilewati; yang pertama dipakai. Anak **≥ 60 bulan** otomatis dilewati (kotak di popup ringkasan, bisa dicabut).
+- PDF: teks yang terlipat ke beberapa baris (termasuk nama di sel rata tengah) digabung kembali dan diberi tanda "Perlu dicek".
+- Folder `tester/` berisi 3 file uji (1 anak per sheet/tabel): `Tester_Posyandu_Campuran.xlsx`, `Tester_Posyandu_Sangkuriang.docx`, `Tester_Posyandu_Bersatu.pdf`.
 
 ## Aturan data
 

@@ -37,6 +37,10 @@ table { border-collapse: collapse; width: 100%; font-size: 12px; }
 th, td { padding: 4px 6px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
 th { position: sticky; top: 0; background: var(--card); }
 [hidden] { display: none !important; }
+.cari { width: 100%; box-sizing: border-box; margin: 4px 0 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--ink); font: inherit; }
+.cekbtn { width: 26px; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--muted); font: inherit; font-weight: 700; cursor: pointer; line-height: 1; }
+.cekbtn.on { background: var(--green); border-color: var(--green); color: #fff; }
+.cekbtn:disabled { opacity: .5; cursor: default; }
 td.nama { white-space: normal; min-width: 110px; }
 td.nik { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .chip { display: inline-block; padding: 1px 7px; border-radius: 10px; font-size: 11px; font-weight: 600; border: 1px solid currentColor; }

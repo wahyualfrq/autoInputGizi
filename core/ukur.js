@@ -223,7 +223,7 @@
         tasks.push({
           id: r.id + '|' + b,
           rowId: r.id,
-          nama: r.nama, nik: r.nik, nikOk: r.nikStatus === 'ok', tl: r.tl, jk: r.jk, posyandu: r.posyandu || '',
+          nama: r.nama, nik: r.nik, nikOk: r.nikStatus === 'ok', tl: r.tl, jk: r.jk, posyandu: r.posyandu || '', ortu: r.ortu || '', alamat: r.alamat || '',
           bulan: b, tanggal: t.dmy, geser: t.geser, usia,
           bb: fmt(ukur.bb), tb: fmt(ukur.tb), lila: fmt(ukur.lila), lk: fmt(ukur.lk), sumber: dariAcuan ? 'acuan' : 'excel',
           cara: usia != null && usia >= 24 ? '1' : '2',                       // 1 = berdiri (≥ 2 tahun), 2 = terlentang

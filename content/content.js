@@ -9,15 +9,16 @@
   if (window.__giziContent) return;
   window.__giziContent = true;
 
-  const VERSION = '0.4.0';
+  const VERSION = '0.4.1';
   const DEFAULTS = {
     desa: '1671070003', posy: '', mode: 'auto', delay: 1500, isiRT: true,
     isiDefault: true, usiaHamil: '34', bb: '3.0', pb: '50', lk: '33',
-    isiXxx: true, xxx: 'xxxxxxxxx', anakKe: '',
+    isiXxx: true, xxx: 'xxxxxxxxx', anakKe: '1',
     noKK: '0000000000000000', nikOrtu: '0000000000000000', hpOrtu: '0000000000',
   };
   const BARU = 'https://sigizikesga.kemkes.go.id/ppgbm/index.php/Balita/baru.html';
   const POS = /berhasil|sukses|tersimpan|disimpan|success/i;
+  const SUDAH_ADA = /sudah\s+ada/i;   // "Maaf Data dengan NIK ini Sudah Ada !" (popup OK/Cancel dijawab OK oleh bridge.js)
   const NEG = /gagal|error|sudah\s+(terdaftar|ada|pernah)|duplikat|tidak\s+(valid|dapat|bisa|boleh)|salah|failed/i;
 
   let busy = false;
@@ -269,10 +270,11 @@
     const text = stored.concat(pageNotices() ? [pageNotices()] : []).join(' | ').slice(0, 300);
     const where = location.pathname.replace(/^.*\/ppgbm\/index\.php\//, '');
     let status = 'terkirim';
-    if (NEG.test(text)) status = 'gagal';
+    if (SUDAH_ADA.test(text) && !POS.test(text)) status = 'dilewati';   // NIK ini sudah ada di Sigizi: bukan kegagalan
+    else if (NEG.test(text)) status = 'gagal';
     else if (POS.test(text)) status = 'berhasil';
     if (status !== 'gagal') sessionStorage.removeItem('gizi_fails');
-    await updateRow(id, { statusInput: status, pesan: ((text || 'tanpa pesan dari website') + ' [' + where + ']').slice(0, 300) });
+    await updateRow(id, Object.assign({ statusInput: status, pesan: ((text || 'tanpa pesan dari website') + ' [' + where + ']').slice(0, 300) }, status === 'dilewati' ? { include: false } : {}));
     if (status === 'gagal' && (await stillRunning())) await pause('Website menolak data terakhir: ' + (text || '(tanpa pesan)') + '. Periksa lalu klik Lanjut.');
   }
 
@@ -285,6 +287,14 @@
 
     await sleep(5000);                       // jika halaman pindah, skrip ini mati di sini
     const alerts = await bridge('getAlerts', true).catch(() => []);
+    const sudahAda = alerts.find((a) => SUDAH_ADA.test(a) && !POS.test(a));
+    if (sudahAda) {                          // NIK sudah ada di Sigizi → lewati anak ini, lanjut ke berikutnya
+      sessionStorage.removeItem('gizi_alerts'); sessionStorage.removeItem('gizi_submitted'); sessionStorage.removeItem('gizi_row'); sessionStorage.removeItem('gizi_fails');
+      await updateRow(row.id, { include: false, statusInput: 'dilewati', pesan: (sudahAda + ' (OK diklik otomatis; data dilewati)').slice(0, 300) });
+      await sleep(1000);
+      location.href = BARU;
+      return;
+    }
     if (sessionStorage.getItem('gizi_submitted')) {
       await sleep(15000);                    // terkirim tapi server lambat
       sessionStorage.removeItem('gizi_submitted');
