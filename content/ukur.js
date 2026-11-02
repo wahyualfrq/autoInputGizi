@@ -218,6 +218,14 @@
     Object.assign(asi[rowId], patch, { waktu: Date.now() });
     await set({ ukurAsi: asi });
   }
+  /** Tabel "Data ASI Ekslusif" di halaman ASI: ada barisnya? ada sel yang isinya "Tidak"? (null bila tabelnya tidak di halaman ini) */
+  function statusTabelAsi() {
+    const tabel = [...document.querySelectorAll('table')].find((t) => /ASI\s*Bulan\s*0/i.test(t.textContent));
+    if (!tabel) return { tabel: false, ada: false, adaTidak: false };
+    const baris = [...tabel.querySelectorAll('tbody tr')].filter((tr) => tr.querySelectorAll('td').length > 1);
+    const adaTidak = baris.some((tr) => [...tr.querySelectorAll('td')].slice(1).some((td) => /^tidak$/i.test(td.textContent.trim())));
+    return { tabel: true, ada: baris.length > 0, adaTidak };
+  }
   async function resolveAsi() {
     const rowId = ss.get('gizi_a_pending');
     if (!rowId) return;
@@ -225,8 +233,15 @@
     let stored = [];
     try { stored = JSON.parse(ss.get('gizi_alerts') || '[]'); ss.del('gizi_alerts'); } catch (e) { /* abaikan */ }
     const text = stored.concat(pageNotices() ? [pageNotices()] : []).join(' | ').slice(0, 300);
-    const status = NEG.test(text) && !POS.test(text) ? 'gagal' : POS.test(text) ? 'berhasil' : 'terkirim';
-    await updateAsi(rowId, { status, pesan: text || 'tanpa pesan dari website' });
+    let status = NEG.test(text) && !POS.test(text) ? 'gagal' : POS.test(text) ? 'berhasil' : 'terkirim';
+    let pesan = text || 'tanpa pesan dari website';
+    if (ss.get('gizi_a_ubah') === rowId) {   // tadinya ada "Tidak": pastikan sekarang benar-benar berubah jadi Ya
+      ss.del('gizi_a_ubah');
+      const st = statusTabelAsi();
+      if (st.tabel && st.adaTidak) { status = 'gagal'; pesan = 'ASI lama (Tidak) tidak berubah setelah Simpan; website tidak menimpa lewat Tambah ASI. ' + pesan; }
+      else if (status !== 'gagal') pesan = 'diubah dari Tidak menjadi Ya. ' + pesan;
+    }
+    await updateAsi(rowId, { status, pesan: pesan.slice(0, 300) });
   }
   /** ASI anak yang pengukuran pertamanya sudah beres (tidak menunggu bulan terakhir). */
   async function asiBerikut(tasks) {
@@ -259,13 +274,14 @@
       }
       ss.del('gizi_a_nav');
       const add = await waitFor(() => document.querySelector('a[onclick*="add_asi"]'), 8000);
-      // data ASI sudah ada di tabel "Data ASI Ekslusif" (baris berisi sel data, bukan baris "tidak ada data")? lewati anak ini
-      const tabelAsi = [...document.querySelectorAll('table')].find((t) => /ASI\s*Bulan\s*0/i.test(t.textContent));
-      if (add && tabelAsi && [...tabelAsi.querySelectorAll('tbody tr')].some((tr) => tr.querySelectorAll('td').length > 1)) {
-        await updateAsi(a.rowId, { status: 'dilewati', pesan: 'data ASI sudah ada di website' });
+      // tabel "Data ASI Ekslusif": sudah terisi Ya semua → lewati; ada yang "Tidak" → tetap diisi ulang lewat Tambah ASI (jadi Ya semua)
+      const st = statusTabelAsi();
+      if (add && st.ada && !st.adaTidak) {
+        await updateAsi(a.rowId, { status: 'dilewati', pesan: 'data ASI sudah ada di website (Ya semua)' });
         location.href = DAFTAR;
         return;
       }
+      if (st.ada && st.adaTidak) ss.set('gizi_a_ubah', a.rowId);
       if (!add) { await updateAsi(a.rowId, { status: 'gagal', pesan: 'tombol Tambah ASI tidak ditemukan' }); location.href = DAFTAR; return; }
       await bridge('setSuppress', true);
       add.click();
