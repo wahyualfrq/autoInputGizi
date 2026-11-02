@@ -8,15 +8,16 @@
   const DONE = ['berhasil', 'terkirim'];
   const FINAL = ['berhasil', 'terkirim', 'dilewati', 'gagal'];
 
-  let S = { queue: [], cfg: Object.assign({}, CFG_DEF), tasks: [], run2: { state: 'idle', msg: '' }, run: { state: 'idle' }, ui: { mode: 'input' }, lewat: [], note: null, acuan: [], acuanMsg: '' };
+  let S = { queue: [], cfg: Object.assign({}, CFG_DEF), tasks: [], run2: { state: 'idle', msg: '' }, run: { state: 'idle' }, ui: { mode: 'input' }, lewat: [], note: null, asi: {}, acuan: [], acuanMsg: '' };
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const save = (o) => chrome.storage.local.set(o);
 
   async function load() {
-    const r = await chrome.storage.local.get(['queue', 'ukurCfg', 'ukurTasks', 'run2', 'run', 'ui']);
+    const r = await chrome.storage.local.get(['queue', 'ukurCfg', 'ukurTasks', 'ukurAsi', 'run2', 'run', 'ui']);
     S.queue = r.queue || [];
     S.cfg = Object.assign({}, CFG_DEF, r.ukurCfg || {});
     S.tasks = r.ukurTasks || [];
+    S.asi = r.ukurAsi || {};
     S.run2 = r.run2 || { state: 'idle', msg: '' };
     S.run = r.run || { state: 'idle' };
     S.ui = r.ui || { mode: 'input' };
@@ -60,6 +61,7 @@
     let needRebuild = false;
     if (ch.queue) { S.queue = ch.queue.newValue || []; needRebuild = true; }
     if (ch.ukurTasks) S.tasks = ch.ukurTasks.newValue || [];
+    if (ch.ukurAsi) S.asi = ch.ukurAsi.newValue || {};
     if (ch.run2) S.run2 = ch.run2.newValue || { state: 'idle', msg: '' };
     if (ch.run) S.run = ch.run.newValue || { state: 'idle' };
     if (needRebuild) { renderConfig(); if (S.run2.state !== 'running') await rebuild(); }
@@ -205,18 +207,20 @@
       $('u-skip-list').innerHTML = Object.entries(grp).map(([a, l]) => '<div><b>' + esc(a) + '</b> — ' + esc(l.slice(0, 40).join(', ')) + (l.length > 40 ? ' …+' + (l.length - 40) : '') + '</div>').join('');
     }
 
+    const asiTeks = () => { const a = Object.values(S.asi || {}); if (!a.length) return ''; const ok = a.filter((x) => DONE.includes(x.status)).length, lewat = a.filter((x) => x.status === 'dilewati').length, bad = a.filter((x) => x.status === 'gagal').length; return ' · ASI ' + ok + ' / ' + a.length + (lewat ? ' (sudah ada ' + lewat + ')' : '') + (bad ? ' (gagal ' + bad + ')' : ''); };
     const c = (s) => S.tasks.filter((t) => t.status === s).length;
     const total = S.tasks.length;
     const fin = c('berhasil') + c('terkirim') + c('dilewati') + c('gagal');
     $('u-bar').style.width = (total ? Math.round((fin / total) * 100) : 0) + '%';
-    $('u-counts').textContent = total ? 'Tersimpan ' + (c('berhasil') + c('terkirim')) + ' / ' + total + ' · menunggu ' + c('menunggu') + ' · dilewati ' + c('dilewati') + ' · gagal ' + c('gagal') : '—';
+    $('u-counts').textContent = total ? 'Tersimpan ' + (c('berhasil') + c('terkirim')) + ' / ' + total + ' · menunggu ' + c('menunggu') + ' · dilewati ' + c('dilewati') + ' · gagal ' + c('gagal') + asiTeks() : '—';
     const rm = $('u-run-msg');
     const msg = S.run2 && S.run2.msg;
     rm.hidden = !msg;
     rm.textContent = msg || '';
     rm.className = 'notice' + (S.run2.state === 'done' ? ' ok' : S.run2.state === 'paused' ? ' err' : '');
     const blocked = S.run && S.run.state === 'running';
-    $('u-start').disabled = running || blocked || !S.tasks.some((t) => t.status === 'menunggu');
+    const asiSisa = Object.values(S.asi || {}).some((x) => x.status === 'menunggu') || S.tasks.some((t) => (t.status === 'berhasil' || t.status === 'terkirim' || (t.status === 'dilewati' && /^sudah (diinput|ada)/.test(t.pesan || ''))) && !(S.asi || {})[t.rowId]);
+    $('u-start').disabled = running || blocked || !(S.tasks.some((t) => t.status === 'menunggu') || asiSisa);
     $('u-start').title = blocked ? 'Fitur Input Balita sedang berjalan' : '';
     $('u-start').textContent = S.tasks.some((t) => FINAL.includes(t.status)) ? 'Lanjut' : 'Mulai';
     $('u-pause').disabled = !running;

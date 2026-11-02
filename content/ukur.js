@@ -201,7 +201,99 @@
       await set({ ukurLedger: led });
     }
     await updateTask(id, { status, pesan: ((text || (status === 'berhasil' ? 'tanggal pengukuran tercatat di halaman anak' : 'tanpa pesan dari website')) + (t && t.catatan ? ' · ' + t.catatan : '')).slice(0, 300) });
+    if (status !== 'gagal' && t && t.url && /\/ukur\//i.test(t.url)) await daftarkanAsi(t);   // pengukuran masuk → ASI anak ini menyusul
     if (status === 'gagal' && (await stillRunning())) await pause('Website menolak pengukuran terakhir: ' + (text || '(tanpa pesan)') + '. Periksa lalu klik Lanjut.');
+  }
+
+  /* ---------- ASI: segera setelah pengukuran pertama seorang anak beres, isi Tambah ASI (bulan 0-6 semua "Ya") ---------- */
+  async function daftarkanAsi(t) {
+    const asi = (await get('ukurAsi')) || {};
+    if (asi[t.rowId]) return;   // sudah terdaftar / sudah dikerjakan
+    asi[t.rowId] = { nama: t.nama, url: t.url.replace(/\/ukur\//i, '/asi/'), status: 'menunggu', pesan: '' };
+    await set({ ukurAsi: asi });
+  }
+  async function updateAsi(rowId, patch) {
+    const asi = (await get('ukurAsi')) || {};
+    if (!asi[rowId]) return;
+    Object.assign(asi[rowId], patch, { waktu: Date.now() });
+    await set({ ukurAsi: asi });
+  }
+  async function resolveAsi() {
+    const rowId = ss.get('gizi_a_pending');
+    if (!rowId) return;
+    ss.del('gizi_a_pending');
+    let stored = [];
+    try { stored = JSON.parse(ss.get('gizi_alerts') || '[]'); ss.del('gizi_alerts'); } catch (e) { /* abaikan */ }
+    const text = stored.concat(pageNotices() ? [pageNotices()] : []).join(' | ').slice(0, 300);
+    const status = NEG.test(text) && !POS.test(text) ? 'gagal' : POS.test(text) ? 'berhasil' : 'terkirim';
+    await updateAsi(rowId, { status, pesan: text || 'tanpa pesan dari website' });
+  }
+  /** ASI anak yang pengukuran pertamanya sudah beres (tidak menunggu bulan terakhir). */
+  async function asiBerikut(tasks) {
+    const asi = (await get('ukurAsi')) || {};
+    // anak yang pengukurannya sudah masuk (baru saja, atau sebelumnya / sudah ada di website) tetap dicek ASI-nya
+    let baru = false;
+    const grup = {};
+    tasks.forEach((t) => { (grup[t.rowId] = grup[t.rowId] || []).push(t); });
+    for (const [rowId, ts] of Object.entries(grup)) {
+      if (asi[rowId]) continue;
+      if (!ts.some((t) => t.status === 'berhasil' || t.status === 'terkirim' || (t.status === 'dilewati' && /^sudah (diinput|ada)/.test(t.pesan || '')))) continue;
+      const u = ts.find((t) => t.url && /\/ukur\//i.test(t.url));
+      const t0 = ts[0];
+      const url = u ? u.url.replace(/\/ukur\//i, '/asi/') : (t0.nikOk ? BASE + 'Balita/asi/' + t0.nik + '.html' : '');
+      asi[rowId] = url ? { nama: t0.nama, url, status: 'menunggu', pesan: '' } : { nama: t0.nama, url: '', status: 'gagal', pesan: 'alamat halaman anak tidak diketahui', waktu: Date.now() };
+      baru = true;
+    }
+    if (baru) await set({ ukurAsi: asi });
+    const rowId = Object.keys(asi).find((k) => asi[k].status === 'menunggu');
+    return rowId === undefined ? null : Object.assign({ rowId }, asi[rowId]);
+  }
+  async function asiFlow(a, delay) {
+    try {
+      if (!samePath(location.href, a.url)) {
+        const n = +(ss.get('gizi_a_nav') || 0) + 1;
+        if (n > 3) { ss.del('gizi_a_nav'); await updateAsi(a.rowId, { status: 'gagal', pesan: 'tidak berhasil membuka halaman ASI anak' }); location.href = DAFTAR; return; }
+        ss.set('gizi_a_nav', String(n));
+        location.href = a.url;
+        return;
+      }
+      ss.del('gizi_a_nav');
+      const add = await waitFor(() => document.querySelector('a[onclick*="add_asi"]'), 8000);
+      // data ASI sudah ada di tabel "Data ASI Ekslusif" (baris berisi sel data, bukan baris "tidak ada data")? lewati anak ini
+      const tabelAsi = [...document.querySelectorAll('table')].find((t) => /ASI\s*Bulan\s*0/i.test(t.textContent));
+      if (add && tabelAsi && [...tabelAsi.querySelectorAll('tbody tr')].some((tr) => tr.querySelectorAll('td').length > 1)) {
+        await updateAsi(a.rowId, { status: 'dilewati', pesan: 'data ASI sudah ada di website' });
+        location.href = DAFTAR;
+        return;
+      }
+      if (!add) { await updateAsi(a.rowId, { status: 'gagal', pesan: 'tombol Tambah ASI tidak ditemukan' }); location.href = DAFTAR; return; }
+      await bridge('setSuppress', true);
+      add.click();
+      const form = await waitFor(() => { const f = document.querySelector('form[name="frmSave"][action*="save_asi"]'); return visible(f) ? f : null; }, 8000);
+      if (!form) { await updateAsi(a.rowId, { status: 'gagal', pesan: 'form Tambah ASI tidak terbuka' }); location.href = DAFTAR; return; }
+      await sleep(300);
+      for (let i = 0; i <= 6; i++) {
+        const s = form.querySelector('[name="asi' + i + '"]');
+        if (!s) throw new Error('pilihan ASI bulan ' + i + ' tidak ditemukan');
+        s.value = '1';
+        s.dispatchEvent(new Event('change', { bubbles: true }));
+        if (s.value !== '1') throw new Error('ASI bulan ' + i + ' tidak terpilih Ya');
+      }
+      ss.set('gizi_a_pending', a.rowId);
+      ss.del('gizi_alerts');
+      await sleep(delay);
+      const btn = [...form.querySelectorAll('button, input[type=submit]')].find((b) => /simpan/i.test(b.value || b.textContent || ''));
+      if (btn) btn.click(); else if (form.requestSubmit) form.requestSubmit(); else throw new Error('tombol Simpan ASI tidak ditemukan');
+      await sleep(6000);                           // bila halaman berpindah, skrip ini mati di sini
+      const alerts = await bridge('getAlerts', true).catch(() => []);
+      ss.del('gizi_a_pending');
+      const msg = alerts.join(' | ');
+      await updateAsi(a.rowId, /berhasil/i.test(msg) ? { status: 'terkirim', pesan: msg.slice(0, 300) } : { status: 'gagal', pesan: (msg || 'Form ASI tidak terkirim (ditolak validasi website).').slice(0, 300) });
+    } catch (e) {
+      ss.del('gizi_a_pending');
+      await updateAsi(a.rowId, { status: 'gagal', pesan: 'Gagal mengisi ASI: ' + e.message });
+    }
+    location.href = DAFTAR;
   }
 
   /* Alamat halaman anak berlaku untuk semua bulan anak yang sama (tidak perlu dicari/dipilih ulang). */
@@ -354,6 +446,7 @@
     try {
       const run = await get('run2');
       await resolvePending();
+      await resolveAsi();
       if (!run || run.state !== 'running') return;
       if (document.querySelector('input[type=password]')) return pause('Belum login. Login manual dulu, lalu klik Lanjut.');
       set({ ukurSeen: Date.now() });
@@ -362,16 +455,21 @@
       const cfg = (await get('ukurCfg')) || {};
       const delay = cfg.delay || 1500;
       const task = tasks.find((t) => t.status === 'menunggu' || t.status === 'mengisi');
-      if (!task) {
+      const asiTugas = await asiBerikut(tasks);
+      if (!task && !asiTugas) {
         const c = (s) => tasks.filter((t) => t.status === s).length;
         const ok = c('berhasil') + c('terkirim');
-        await set({ run2: { state: 'done', msg: 'Selesai. ' + ok + ' pengukuran tersimpan' + (c('dilewati') ? ', ' + c('dilewati') + ' sudah ada/dilewati' : '') + (c('gagal') ? ', ' + c('gagal') + ' gagal' : '') + '.' } });
+        const asiAll = Object.values((await get('ukurAsi')) || {});
+        const asiOk = asiAll.filter((x) => x.status === 'berhasil' || x.status === 'terkirim').length, asiGagal = asiAll.filter((x) => x.status === 'gagal').length, asiLewat = asiAll.filter((x) => x.status === 'dilewati').length;
+        await set({ run2: { state: 'done', msg: 'Selesai. ' + ok + ' pengukuran tersimpan' + (c('dilewati') ? ', ' + c('dilewati') + ' sudah ada/dilewati' : '') + (c('gagal') ? ', ' + c('gagal') + ' gagal' : '') + (asiAll.length ? '; ASI ' + asiOk + ' anak tersimpan' + (asiLewat ? ', ' + asiLewat + ' sudah ada' : '') + (asiGagal ? ', ' + asiGagal + ' gagal' : '') : '') + '.' } });
         return;
       }
-      if (task.status === 'mengisi') await updateTask(task.id, { status: 'menunggu' });   // sisa dari halaman yang terputus
+      if (task && task.status === 'mengisi') await updateTask(task.id, { status: 'menunggu' });   // sisa dari halaman yang terputus
 
       await sleep(delay);
       if (!(await stillRunning())) return;
+
+      if (asiTugas) return asiFlow(asiTugas, delay);   // ASI anak yang pengukurannya sudah selesai didahulukan
 
       // alamat halaman pengukuran anak
       if (!task.url && task.nikOk && !task.noDirect) { task.url = ukurUrl(task.nik); await updateTask(task.id, { url: task.url }); }
