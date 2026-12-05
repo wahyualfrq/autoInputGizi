@@ -9,7 +9,7 @@
   if (window.__giziContent) return;
   window.__giziContent = true;
 
-  const VERSION = '0.5.6';
+  const VERSION = '0.5.7';
   const DEFAULTS = {
     desa: '1671070003', posy: '', mode: 'auto', delay: 1500, isiRT: true,
     isiDefault: true, usiaHamil: '34', bb: '3.0', pb: '50', lk: '33',

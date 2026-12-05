@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Auto Input Balita - Sigizi Kesga",
-  "version": "0.5.6",
+  "version": "0.5.7",
   "description": "Membersihkan Excel posyandu dan mengisi form Tambah Balita di Sigizi Kesga secara otomatis. Data diproses lokal di browser.",
   "minimum_chrome_version": "114",
   "permissions": [
