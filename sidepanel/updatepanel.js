@@ -41,17 +41,25 @@
 
   /** Folder ekstensi: pakai yang tersimpan (minta izin lagi bila perlu), atau minta dipilih. */
   async function folder() {
-    let h = await U.ambilFolder();
+    let h = null, alasan = '';
+    try { h = await U.ambilFolder(); } catch (e) { alasan = 'folder tersimpan tidak bisa dibaca (' + (e && e.message || e) + ')'; }
+    if (!h && !alasan) alasan = 'belum ada folder tersimpan';
     if (h) {
       try {
         let p = await h.queryPermission({ mode: 'readwrite' });
         if (p !== 'granted') p = await h.requestPermission({ mode: 'readwrite' });
         if (p === 'granted') { await U.cekFolder(h, MF); return h; }
-      } catch (e) { if (e && e.folderLebihBaru) throw e; /* folder lama tidak berlaku lagi: pilih ulang */ }
+        alasan = 'izin menulis ke folder tidak diberikan';
+      } catch (e) {
+        if (e && e.folderLebihBaru) throw e;
+        // Chrome menolak meminta izin karena tidak ada klik pengguna: folder tersimpan masih benar, jangan dilupakan
+        if (e && (e.name === 'SecurityError' || e.name === 'NotAllowedError')) throw new Error('Chrome meminta izin ulang untuk folder ekstensi. Klik Perbarui sekali lagi lalu pilih Izinkan.');
+        alasan = (e && e.message) || (e && e.name) || 'folder tersimpan tidak berlaku lagi';
+      }
       await U.lupaFolder();
       h = null;
     }
-    note('Pilih folder ekstensi ini (folder yang berisi file manifest.json) di jendela yang muncul. Cukup sekali.', '');
+    note('Pilih folder ekstensi ini (folder yang berisi file manifest.json) di jendela yang muncul. Cukup sekali. Alasan diminta lagi: ' + alasan + '.', '');
     const pick = (window.__giziPicker || (() => window.showDirectoryPicker({ id: 'gizi-ext', mode: 'readwrite' })));
     h = await pick();
     await U.cekFolder(h, MF);
