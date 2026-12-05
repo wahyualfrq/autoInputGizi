@@ -5,6 +5,7 @@
   const U = window.GiziUkur, C = window.GiziCore;
   const DAFTAR = 'https://sigizikesga.kemkes.go.id/ppgbm/index.php/Balita/daftar.html';
   const CFG_DEF = { tahun: 2026, bulan: [8, 9, 10], jadwal: {}, kelas: '1', mbg: '1', vita: '8', delay: 1500, acuanOn: true, seed: 1 };
+  const ACUAN_BAWAAN = 'Data_Pertumbuhan_Anak_2022-2026_New.xlsx';   // acuan bawaan (Agu–Nov)
   const DONE = ['berhasil', 'terkirim'];
   const FINAL = ['berhasil', 'terkirim', 'dilewati', 'gagal'];
 
@@ -34,10 +35,10 @@
     try {
       if (tersimpan && tersimpan.rows && tersimpan.rows.length) { S.acuan = tersimpan.rows; sumber = tersimpan.nama; }
       else {
-        const res = await fetch(chrome.runtime.getURL('data/Data_Pertumbuhan_Anak_2022-2026.xlsx'));
+        const res = await fetch(chrome.runtime.getURL('data/' + ACUAN_BAWAAN));
         if (!res.ok) throw new Error('HTTP ' + res.status);
         S.acuan = U.parseAcuan(XLSX, XLSX.read(await res.arrayBuffer(), { type: 'array' }));
-        sumber = 'Data_Pertumbuhan_Anak_2022-2026.xlsx';
+        sumber = ACUAN_BAWAAN;
       }
     } catch (e) { S.acuan = []; }
     S.acuanMsg = S.acuan.length ? S.acuan.length + ' baris acuan dimuat (' + sumber + '), tahun lahir ' + [...new Set(S.acuan.map((a) => a.tahun))].sort().join(', ') + '.' : 'Data acuan tidak ditemukan. Pilih file acuan secara manual.';
@@ -47,7 +48,7 @@
     if (!f) return;
     try {
       const rows = U.parseAcuan(XLSX, XLSX.read(await f.arrayBuffer(), { type: 'array' }));
-      if (!rows.length) { S.acuanMsg = 'File acuan tidak terbaca. Butuh kolom Tahun Lahir, BB Agu/TB Agu, dst.'; render(); return; }
+      if (!rows.length) { S.acuanMsg = 'File acuan tidak terbaca. Butuh kolom Tahun Lahir, BB Agu/TB Agu, dst. (Agu–Nov).'; render(); return; }
       await save({ ukurAcuan: { nama: f.name, rows } });
       await loadAcuan({ nama: f.name, rows });
       await rebuild(); render();

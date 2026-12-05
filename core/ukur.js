@@ -88,10 +88,10 @@
 
   /* ---------- data acuan pertumbuhan ---------- */
 
-  /** Bulan yang tersedia di data acuan: kolom BB/TB tiap bulan (Agu, Sep, Okt). */
-  const BULAN_ACUAN = { 8: /agu/i, 9: /sep/i, 10: /okt/i };
+  /** Bulan yang tersedia di data acuan: kolom BB/TB tiap bulan (Agu, Sep, Okt, Nov). */
+  const BULAN_ACUAN = { 8: /agu/i, 9: /sep/i, 10: /okt/i, 11: /nov/i };
 
-  /** Baca workbook acuan → [{ tahun, jk:'L'|'P', m:{ 8:{bb,tb}, 9:{bb,tb}, 10:{bb,tb} } }]. */
+  /** Baca workbook acuan → [{ tahun, jk:'L'|'P', m:{ 8:{bb,tb}, 9:{bb,tb}, 10:{bb,tb}, 11:{bb,tb} } }]. */
   function parseAcuan(XLSX, wb) {
     const ws = wb.Sheets[wb.SheetNames[0]];
     const grid = XLSX.utils.sheet_to_json(ws, { header: 1, defval: null, raw: true });
@@ -161,7 +161,7 @@
     bulanList.forEach((b) => {
       const asli = tetap[b];
       if (asli && asli.bb != null) { prev = { bb: asli.bb, tb: asli.tb }; src = null; return; }
-      if (!BULAN_ACUAN[b]) { gagal[b] = 'tidak ada data acuan untuk bulan ini (hanya Agustus–Oktober)'; return; }
+      if (!BULAN_ACUAN[b]) { gagal[b] = 'tidak ada data acuan untuk bulan ini (hanya Agustus–November)'; return; }
       const cand = pool.filter((a) => a.m[b]);
       if (!cand.length) { gagal[b] = 'tidak ada data acuan tahun lahir ' + tahunLahir; return; }
       let pick = null;
