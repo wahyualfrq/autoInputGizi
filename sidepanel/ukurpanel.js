@@ -34,10 +34,10 @@
     try {
       if (tersimpan && tersimpan.rows && tersimpan.rows.length) { S.acuan = tersimpan.rows; sumber = tersimpan.nama; }
       else {
-        const res = await fetch(chrome.runtime.getURL('data/Data_Pertumbuhan_Anak_2022-2026.xlsx'));
+        const res = await fetch(chrome.runtime.getURL('data/Data_Pertumbuhan_Anak_2022-2026_New.xlsx'));
         if (!res.ok) throw new Error('HTTP ' + res.status);
         S.acuan = U.parseAcuan(XLSX, XLSX.read(await res.arrayBuffer(), { type: 'array' }));
-        sumber = 'Data_Pertumbuhan_Anak_2022-2026.xlsx';
+        sumber = 'Data_Pertumbuhan_Anak_2022-2026_New.xlsx';
       }
     } catch (e) { S.acuan = []; }
     S.acuanMsg = S.acuan.length ? S.acuan.length + ' baris acuan dimuat (' + sumber + '), tahun lahir ' + [...new Set(S.acuan.map((a) => a.tahun))].sort().join(', ') + '.' : 'Data acuan tidak ditemukan. Pilih file acuan secara manual.';
