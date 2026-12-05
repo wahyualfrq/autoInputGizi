@@ -35,7 +35,7 @@ Pembaruan diambil dari repo GitHub `wahyualfrq/autoInputGizi` (cabang `main`). D
 
 - Saat panel dibuka, ekstensi mengecek versi di GitHub. Bila ada yang lebih baru muncul tulisan "Versi X tersedia" dan tombol **Perbarui**.
 - **Pertama kali**: Chrome meminta Anda memilih folder ekstensi (folder yang berisi `manifest.json`, mis. `D:\PROJECT\autoinputGizi`). Cukup sekali; izin diingat. Bila Chrome menolak folder tertentu (mis. langsung di Downloads/Documents), pindahkan folder ekstensi ke tempat lain, mis. `C:\autoinputGizi`, lalu muat ulang lewat Load unpacked.
-- Klik **Perbarui**: hanya file yang berbeda yang diunduh dari satu commit yang sama, hash tiap file diperiksa, baru ditulis ke folder (`manifest.json` paling akhir). Bila ada yang gagal saat mengunduh, folder tidak diubah. File tidak pernah dihapus; folder `data/` dan `tester/` tidak disentuh.
+- Klik **Perbarui**: hanya file yang berbeda yang diunduh dari satu commit yang sama, hash tiap file diperiksa, baru ditulis ke folder (`manifest.json` paling akhir). Bila ada yang gagal saat mengunduh, folder tidak diubah. File tidak pernah dihapus; folder `tester/` tidak disentuh, dan di `data/` hanya file acuan pertumbuhan (`Data_Pertumbuhan_Anak_2022-2026_New.xlsx`) yang ikut diperbarui.
 - Setelah selesai ekstensi memuat ulang sendiri. Buka panel lagi, lalu tekan **F5** di halaman Sigizi.
 - Pembaruan ditolak selama ada proses input yang berjalan.
 - Repo private: simpan token baca (fine-grained, izin Contents: Read-only) lewat konsol panel: `chrome.storage.local.set({ ghToken: 'github_pat_...' })`.

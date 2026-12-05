@@ -16,7 +16,7 @@
   const RAW = 'https://raw.githubusercontent.com';
   const API = 'https://api.github.com';
   // File yang tidak ikut diperbarui (bukan bagian ekstensi, atau data lokal milik pengguna).
-  const SKIP = /^(\.git\/|\.gitignore$|\.claude\/|node_modules\/|data\/|tester\/|README\.md$)/i;
+  const SKIP = /^(\.git\/|\.gitignore$|\.claude\/|node_modules\/|data\/(?!Data_Pertumbuhan_Anak_2022-2026_New\.xlsx$)|tester\/|README\.md$)/i;
 
   const enc = new TextEncoder();
 
