@@ -86,6 +86,12 @@
       // bila panel masih hidup (reload tidak terjadi), jangan biarkan tombol terkunci
       setTimeout(() => { S.busy = false; S.latest = null; render(); note('File sudah diperbarui, tetapi ekstensi belum termuat ulang. Buka chrome://extensions lalu klik Reload pada ekstensi ini.', 'err'); }, window.__giziReload ? 3000 : 6000);
     } catch (e) {
+      if (e && e.folderLebihBaru) {   // file sudah terbarui di update sebelumnya, tinggal memuat ulang ekstensi
+        note('File di folder sudah versi terbaru. Memuat ulang ekstensi…', 'ok');
+        setTimeout(reload, 1200);
+        setTimeout(() => { S.busy = false; render(); }, 5000);   // bila reload tidak terjadi, jangan biarkan tombol terkunci
+        return;
+      }
       if (e && e.name === 'AbortError') note('Pemilihan folder dibatalkan.', '');
       else note('Gagal memperbarui: ' + (e && e.message ? e.message : e) + ' (file di folder tidak diubah bila gagal saat mengunduh).', 'err');
       S.busy = false; render();
