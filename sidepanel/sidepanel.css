@@ -180,6 +180,9 @@ dialog h3 { margin: 0 0 6px; font-size: 15px; }
 /* pembaruan ekstensi */
 .upd { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 6px; font-size: 12px; }
 .upd .btn.sm { min-height: 26px; padding: 2px 10px; font-size: 12px; }
+.upd.baru { padding: 6px 8px; background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: 8px; }
 .upd.baru #upd-text { color: var(--ink); font-weight: 600; }
+.upd-badge { margin-left: auto; padding: 1px 8px; border-radius: 999px; background: var(--warn); color: var(--warn-bg); font-size: 11px; font-weight: 700; white-space: nowrap; }
+.upd-badge[hidden] { display: none; }
 .upd.baru .btn { background: var(--act); border-color: var(--act); color: var(--on-act); }
 #upd-note { margin: 0 0 8px; font-size: 12px; }

@@ -20,6 +20,7 @@
   function render() {
     const baru = S.latest && U.cmpVer(S.latest, MF.version) > 0;
     $('upd').classList.toggle('baru', !!baru);
+    $('upd-badge').hidden = !baru;
     $('upd-text').textContent = baru ? 'Versi ' + S.latest + ' tersedia (terpasang ' + MF.version + ')' : 'Versi ' + MF.version + (S.cek && S.latest ? ' · sudah terbaru' : '');
     $('upd-btn').textContent = baru ? 'Perbarui' : 'Cek pembaruan';
     $('upd-btn').disabled = S.busy;
@@ -32,6 +33,7 @@
     try {
       S.latest = await U.create({ token: await token() }).latestVersion();
       S.cek = true;
+      chrome.storage.local.set({ updLatest: S.latest, updCekWaktu: Date.now() }).catch(() => {});   // background memakainya untuk tanda di ikon
       if (manual) note(U.cmpVer(S.latest, MF.version) > 0 ? '' : 'Sudah memakai versi terbaru (' + MF.version + ').', 'ok');
     } catch (e) {
       if (manual) note(e.message, 'err');
@@ -97,6 +99,12 @@
       S.busy = false; render();
     }
   }
+
+  // hasil pengecekan dari background (otomatis tiap 30 menit): tampilkan tanpa menunggu panel dibuka ulang
+  chrome.storage.onChanged.addListener((ch, area) => {
+    if (area !== 'local' || !ch.updLatest || S.busy) return;
+    S.latest = ch.updLatest.newValue || null; S.cek = true; render();
+  });
 
   $('upd-btn').addEventListener('click', () => (S.latest && U.cmpVer(S.latest, MF.version) > 0 ? perbarui() : cek(true)));
 
