@@ -159,18 +159,34 @@
     const rows = [];
     let totalItems = 0;
     let anchors = null; // [{x0,x1}] per kolom, dari baris header terakhir
+    let firstIsNo = false;
 
     const place = (cells) => {
+      cells = cells.slice();
       // batas kolom = titik tengah antara akhir header kiri dan awal header kanan
       const n = anchors.length;
       const bounds = [-Infinity];
       for (let i = 1; i < n; i++) bounds.push((anchors[i - 1].x1 + anchors[i].x0) / 2);
       bounds.push(Infinity);
       const row = new Array(n).fill(null);
+      // "2 Dini anjani": nomor urut dan nama menyatu di satu sel karena celahnya sempit → pisahkan nomor ke kolom NO.
+      if (firstIsNo && n > 1) {
+        const out = [];
+        for (const c of cells) {
+          const m = !out.length && c.x0 < bounds[1] && /^(\d{1,3})\.?\s+(\S.*)$/.exec(c.text);
+          if (m) {
+            const frac = (c.text.length - m[2].length) / c.text.length;
+            const x0 = c.x0 + (c.x1 - c.x0) * frac;
+            out.push({ text: m[1], x0: c.x0, x1: c.x0 + 4 }, { text: m[2], x0: x0, x1: c.x1, forceNotFirst: true });
+          } else out.push(c);
+        }
+        cells = out;
+      }
       for (const c of cells) {
         let idx = 0;
         const cx = (c.x0 + c.x1) / 2;   // titik tengah sel: tahan terhadap header yang rata tengah sementara datanya rata kiri
         for (let i = 0; i < n; i++) if (cx >= bounds[i] && cx < bounds[i + 1]) { idx = i; break; }
+        if (idx === 0 && firstIsNo && n > 1 && (c.forceNotFirst || !/^\d{1,3}\.?$/.test(c.text))) idx = 1;   // kolom NO hanya berisi nomor; nama rata kiri bisa jatuh di kiri batas
         row[idx] = row[idx] ? row[idx] + ' ' + c.text : c.text;
       }
       return row;
@@ -218,6 +234,7 @@
             if (m) { head = m; li++; }
           }
           anchors = head.map((c) => ({ x0: c.x0, x1: c.x1 }));
+          firstIsNo = headerKey(head[0].text) === 'no';
           rows.push(head.map((c) => c.text));
           continue;
         }

@@ -29,6 +29,19 @@ di `sigizikesga.kemkes.go.id` secara otomatis. Semua data diproses di komputer i
    - **Semi-otomatis** (bawaan): form terisi, kolom wajib yang belum ada di Excel diberi tanda merah. Anda lengkapi lalu klik **Simpan** sendiri; ekstensi lanjut ke balita berikutnya.
    - **Otomatis penuh** (bawaan): langsung terisi dan tersimpan tanpa banner. Data yang ditolak website ditandai *gagal* dan dilewati; berhenti jika 3 data berturut-turut ditolak.
 
+## Memperbarui ekstensi (tanpa zip)
+
+Pembaruan diambil dari repo GitHub `wahyualfrq/autoInputGizi` (cabang `main`). Di panel, baris kecil di bawah tab menampilkan versi terpasang.
+
+- Saat panel dibuka, ekstensi mengecek versi di GitHub. Bila ada yang lebih baru muncul tulisan "Versi X tersedia" dan tombol **Perbarui**.
+- **Pertama kali**: Chrome meminta Anda memilih folder ekstensi (folder yang berisi `manifest.json`, mis. `D:\PROJECT\autoinputGizi`). Cukup sekali; izin diingat. Bila Chrome menolak folder tertentu (mis. langsung di Downloads/Documents), pindahkan folder ekstensi ke tempat lain, mis. `C:\autoinputGizi`, lalu muat ulang lewat Load unpacked.
+- Klik **Perbarui**: hanya file yang berbeda yang diunduh dari satu commit yang sama, hash tiap file diperiksa, baru ditulis ke folder (`manifest.json` paling akhir). Bila ada yang gagal saat mengunduh, folder tidak diubah. File tidak pernah dihapus; folder `data/` dan `tester/` tidak disentuh.
+- Setelah selesai ekstensi memuat ulang sendiri. Buka panel lagi, lalu tekan **F5** di halaman Sigizi.
+- Pembaruan ditolak selama ada proses input yang berjalan.
+- Repo private: simpan token baca (fine-grained, izin Contents: Read-only) lewat konsol panel: `chrome.storage.local.set({ ghToken: 'github_pat_...' })`.
+- Langkah untuk yang merilis: commit, lalu `git push origin main`. Naikkan `version` di `manifest.json` (dan `VERSION` di `content/content.js`) setiap rilis, karena itulah yang dibandingkan.
+- Pemasangan pertama di laptop baru tetap lewat Load unpacked (salin folder proyek atau `git clone`).
+
 ## Fitur 2: Tambah Pengukuran
 
 Pilih tab **Tambah Pengukuran** di bagian atas panel. File balita yang sama dipakai ulang (data bersih tersimpan di browser, tidak perlu upload lagi; boleh juga upload ulang).
@@ -88,6 +101,8 @@ content/bridge.js        jembatan ke jQuery/Select2/datepicker milik halaman
 core/ukur.js             jadwal tanggal ukur + penyusun antrean pengukuran
 content/ukur.js          pengisi form Tambah Pengukuran (jalan di halaman Sigizi)
 sidepanel/ukurpanel.js   panel fitur 2 + pilihan fitur
+core/updater.js          pembaruan dari GitHub (cek versi, bandingkan hash, tulis file)
+sidepanel/updatepanel.js tombol Perbarui di panel
 core/readers.js          pembaca Word (.docx) dan PDF → grid yang sama dengan sheet Excel
 lib/xlsx.full.min.js     SheetJS 0.18.5 (lokal)
 lib/jszip.min.js         JSZip 3.10.1 (membuka .docx)

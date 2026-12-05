@@ -24,8 +24,8 @@
     ['ket', /^keterangan$/],
     ['ketRow', /^ket\.?$/],
     ['nikIbu', /^nik\s*(ibu|bunda|istri)/],
-    ['tl', /^((tgl|tanggal)\.?\s*lahir|date\s*of\s*birth|tgl\.?\s*lhr)$/],
-    ['jk', /^(l\s*[\/-]\s*p|j\.?\s*k\.?|jen(is)?\.?\s*kel(amin)?\.?|jns\.?\s*kel(amin)?\.?|kelamin|gender|sex)(\s*\(.*\))?$/],
+    ['tl', /^((tempat|tmpt|tpt)?\s*[,\/&]?\s*(dan\s*)?(tgl|tanggal)\.?\s*(lahir|lhr)|ttl|date\s*of\s*birth)$/],
+    ['jk', /^(l\s*[\/-]\s*p|j\.?\s*k\.?|jen(is)?\.?\s*k[a-z]*min\.?|jns\.?\s*kel(amin)?\.?|kelamin|gender|sex)(\s*\(.*\))?$/],
     ['nik', /^(nik(\s*(balita|anak|bayi))?|identity\s*code|no(mor)?\.?\s*(nik|identitas))$/],
     ['alamat', /^alamat/],
     ['posy', /^(nama\s*)?posyandu$/],
@@ -98,7 +98,19 @@
     }
     const s = norm(raw);
     if (!s) return null;
-    const mt = s.match(/^(\d{1,2})\s*[-/.]\s*(\d{1,2})\s*[-/.]\s*(\d{2,4})$/);
+    let mt = s.match(/^(\d{1,2})\s*[-/.]\s*(\d{1,2})\s*[-/.]\s*(\d{2,4})$/);
+    if (!mt && /[a-z]/i.test(s)) {
+      // "Palembang, 05/08/2022", "Plg 08/ 02/2024"  → ambil tanggal numeriknya (tempat lahir dibuang)
+      const n = s.match(/(\d{1,2})\s*[-/.]\s*(\d{1,2})\s*[-/.]\s*(\d{4})(?!\d)/);
+      if (n) mt = n;
+      else {
+        // "19 Juni 2022", "07 Nov 2023", "11-Jul-2023": bulan ditulis dengan huruf
+        const BLN = { jan: 1, feb: 2, mar: 3, apr: 4, mei: 5, may: 5, jun: 6, jul: 7, agu: 8, agt: 8, aug: 8, sep: 9, okt: 10, oct: 10, nov: 11, des: 12, dec: 12 };
+        const t = s.match(/(\d{1,2})\s*[-/.]?\s*([a-z]{3,10})\.?\s*[-/.,]?\s*(\d{4})(?!\d)/i);
+        const bm = t && BLN[t[2].slice(0, 3).toLowerCase()];
+        if (bm) mt = [t[0], t[1], String(bm), t[3]];
+      }
+    }
     if (!mt) return { error: 'format tanggal tidak dikenali (' + s + ')' };
     let d = +mt[1], m = +mt[2], y = +mt[3];
     if (mt[3].length === 2) return { error: 'tahun 2 digit, perlu dicek (' + s + ')' };

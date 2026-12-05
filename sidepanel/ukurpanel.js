@@ -5,7 +5,6 @@
   const U = window.GiziUkur, C = window.GiziCore;
   const DAFTAR = 'https://sigizikesga.kemkes.go.id/ppgbm/index.php/Balita/daftar.html';
   const CFG_DEF = { tahun: 2026, bulan: [8, 9, 10], jadwal: {}, kelas: '1', mbg: '1', vita: '8', delay: 1500, acuanOn: true, seed: 1 };
-  const ACUAN_BAWAAN = 'Data_Pertumbuhan_Anak_2022-2026_New.xlsx';   // acuan bawaan (Agu–Nov)
   const DONE = ['berhasil', 'terkirim'];
   const FINAL = ['berhasil', 'terkirim', 'dilewati', 'gagal'];
 
@@ -35,10 +34,10 @@
     try {
       if (tersimpan && tersimpan.rows && tersimpan.rows.length) { S.acuan = tersimpan.rows; sumber = tersimpan.nama; }
       else {
-        const res = await fetch(chrome.runtime.getURL('data/' + ACUAN_BAWAAN));
+        const res = await fetch(chrome.runtime.getURL('data/Data_Pertumbuhan_Anak_2022-2026.xlsx'));
         if (!res.ok) throw new Error('HTTP ' + res.status);
         S.acuan = U.parseAcuan(XLSX, XLSX.read(await res.arrayBuffer(), { type: 'array' }));
-        sumber = ACUAN_BAWAAN;
+        sumber = 'Data_Pertumbuhan_Anak_2022-2026.xlsx';
       }
     } catch (e) { S.acuan = []; }
     S.acuanMsg = S.acuan.length ? S.acuan.length + ' baris acuan dimuat (' + sumber + '), tahun lahir ' + [...new Set(S.acuan.map((a) => a.tahun))].sort().join(', ') + '.' : 'Data acuan tidak ditemukan. Pilih file acuan secara manual.';
@@ -48,7 +47,7 @@
     if (!f) return;
     try {
       const rows = U.parseAcuan(XLSX, XLSX.read(await f.arrayBuffer(), { type: 'array' }));
-      if (!rows.length) { S.acuanMsg = 'File acuan tidak terbaca. Butuh kolom Tahun Lahir, BB Agu/TB Agu, dst. (Agu–Nov).'; render(); return; }
+      if (!rows.length) { S.acuanMsg = 'File acuan tidak terbaca. Butuh kolom Tahun Lahir, BB Agu/TB Agu, dst.'; render(); return; }
       await save({ ukurAcuan: { nama: f.name, rows } });
       await loadAcuan({ nama: f.name, rows });
       await rebuild(); render();
@@ -202,9 +201,10 @@
     const sk = $('u-skip');
     sk.hidden = !S.lewat.length;
     if (S.lewat.length) {
-      $('u-skip-sum').textContent = S.lewat.length + ' dilewati (belum ada hasil ukur / jadwal kosong)';
       const grp = {};
       S.lewat.forEach((x) => { (grp[x.alasan.replace(/ untuk \w+$/, '')] = grp[x.alasan.replace(/ untuk \w+$/, '')] || []).push(x.nama + ' (' + bulanLabel(x.bulan) + ')'); });
+      const utama = Object.entries(grp).sort((a, b) => b[1].length - a[1].length)[0];   // alasan yang paling banyak, supaya jelas kenapa dilewati
+      $('u-skip-sum').textContent = S.lewat.length + ' dilewati · terbanyak: ' + utama[0].replace(/^data acuan: /, '') + ' (' + utama[1].length + ')';
       $('u-skip-list').innerHTML = Object.entries(grp).map(([a, l]) => '<div><b>' + esc(a) + '</b> — ' + esc(l.slice(0, 40).join(', ')) + (l.length > 40 ? ' …+' + (l.length - 40) : '') + '</div>').join('');
     }
 
