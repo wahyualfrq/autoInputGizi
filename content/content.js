@@ -9,7 +9,9 @@
   if (window.__giziContent) return;
   window.__giziContent = true;
 
-  const VERSION = '0.5.7';
+  const VERSION = '0.5.8';
+  /** Pilihan radio bawaan form Tambah Balita: [name, value]. 1 = Ya, 2 = Tidak. */
+  const RADIO_DEFAULT = [['kms', '1'], ['kia_bayi_kecil', '1'], ['tatalaksana_bblr', '2'], ['IMD', '1']];
   const DEFAULTS = {
     desa: '1671070003', posy: '', mode: 'auto', delay: 1500, isiRT: true,
     isiDefault: true, usiaHamil: '34', bb: '3.0', pb: '50', lk: '33',
@@ -174,6 +176,16 @@
     if (wanted.some(([, v]) => v)) info.push('nilai default kolom wajib dipakai');
     if (swapped.length) info.push('diganti angka pengisi karena website menolak huruf: ' + swapped.join(', '));
     if (refused.length) info.push('website menolak isian: ' + refused.join(', '));
+
+    // Pilihan Ya/Tidak (radio) di Data Lahir: Buku KIA Ya, Buku KIA Bayi Kecil Ya, Tatalaksana BBLR Tidak, IMD Ya
+    const radioGagal = [];
+    for (const [nama, nilai] of RADIO_DEFAULT) {
+      const r = form.querySelector('input[type=radio][name="' + nama + '"][value="' + nilai + '"]');
+      if (!r) continue;   // halaman tidak punya pilihan ini
+      if (!r.checked) r.click();
+      if (!r.checked) radioGagal.push(nama);
+    }
+    if (radioGagal.length) info.push('pilihan tidak terpilih: ' + radioGagal.join(', '));
 
     // Kolom teks wajib lain yang masih kosong → teks pengisi (mis. Nomor KK, NIK/HP orang tua)
     if (st.isiXxx) {
