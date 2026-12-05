@@ -129,11 +129,11 @@
     const list = posyList();
     const j = effJadwal();
     renderPosy();
-    $('u-jadwal-box').hidden = !list.some(([k]) => !j[k]);   // tampil hanya bila ada posyandu yang perlu diisi manual
+    $('u-jadwal-box').hidden = !list.length;   // selalu tampil bila ada data balita, supaya tanggal bisa diubah kapan saja
     if (!list.length) { $('u-jadwal').innerHTML = '<span class="muted small">Muncul setelah data balita dimuat.</span>'; return; }
     $('u-jadwal').innerHTML = list.map(([k, nama]) => {
       const day = j[k] || '';
-      const tgl = day ? S.cfg.bulan.slice().sort((a, b) => a - b).map((b) => { const t = U.tanggalUkur(+S.cfg.tahun, b, +day); return bulanLabel(b) + ' ' + t.dmy.slice(0, 2) + (t.geser ? ' (Sen)' : ''); }).join(' · ') : 'isi tanggalnya';
+      const tgl = day ? S.cfg.bulan.slice().sort((a, b) => a - b).map((b) => { const t = U.tanggalUkur(+S.cfg.tahun, b, +day); return bulanLabel(b) + ' ' + t.dmy.slice(0, 2) + (t.geser ? ' (Sen, geser dari Minggu)' : ''); }).join(' · ') : 'isi tanggalnya';
       const otomatis = S.cfg.jadwal[k] === undefined && U.jadwalAwalUntuk(k);
       return '<div class="jrow' + (day ? '' : ' kosong') + '"><b>' + esc(posyLabel(nama)) + (otomatis ? ' <span class="muted small">· otomatis</span>' : '') + '</b><input type="number" min="1" max="31" data-k="' + esc(k) + '" value="' + esc(day) + '" placeholder="tgl" aria-label="Tanggal posyandu ' + esc(nama) + '"><small>' + esc(tgl) + '</small></div>';
     }).join('');
